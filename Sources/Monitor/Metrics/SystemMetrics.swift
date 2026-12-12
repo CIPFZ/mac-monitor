@@ -24,6 +24,10 @@ enum SystemMetrics {
         guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else {
             return .unknown
         }
+        return pressure(level: level)
+    }
+
+    static func pressure(level: Int32) -> Pressure {
         switch level {
         case 1: return .normal
         case 2: return .warning
@@ -32,8 +36,7 @@ enum SystemMetrics {
         }
     }
 
-    static func memory() -> MemoryReading {
-        let total = ProcessInfo.processInfo.physicalMemory
+    static func vmSnapshot() -> vm_statistics64_data_t? {
         var vm = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: vm) / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &vm) {
@@ -41,12 +44,17 @@ enum SystemMetrics {
                 host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
-        let used = result == KERN_SUCCESS ? MemoryReading.estimate(
-            active: Int64(vm.active_count), inactive: Int64(vm.inactive_count),
-            wired: Int64(vm.wire_count), compressed: Int64(vm.compressor_page_count),
-            external: Int64(vm.external_page_count), purgeable: Int64(vm.purgeable_count),
-            pageSize: UInt64(getpagesize()), total: total
-        ) : nil
+        guard result == KERN_SUCCESS else { return nil }
+        return vm
+    }
+
+    static func memory(snapshot: vm_statistics64_data_t? = vmSnapshot()) -> MemoryReading {
+        let total = ProcessInfo.processInfo.physicalMemory
+        let used = snapshot.flatMap { vm in
+            MemoryReading.estimate(free: vm.free_count, speculative: vm.speculative_count,
+                                   external: vm.external_page_count, purgeable: vm.purgeable_count,
+                                   pageSize: UInt64(getpagesize()), total: total)
+        }
         var swap = xsw_usage()
         var size = MemoryLayout.size(ofValue: swap)
         let readSwap = sysctlbyname("vm.swapusage", &swap, &size, nil, 0) == 0
@@ -78,6 +86,17 @@ enum VolumeReader {
         return flags & UInt32(MNT_LOCAL) != 0 && flags & UInt32(MNT_DONTBROWSE | MNT_AUTOMOUNTED) == 0
     }
 
+    // Use a pair from one source. Mixing a fresh URL value with cached
+    // mount statistics can produce an impossible fraction after a resize.
+    static func sizes(capacity: Int?, available: Int?, blocks: UInt64,
+                      availableBlocks: UInt64, blockSize: UInt32) -> (Int64, Int64) {
+        if let capacity, let available { return (Int64(capacity), Int64(available)) }
+        let unit = UInt64(blockSize)
+        guard unit > 0, blocks <= UInt64(Int64.max) / unit,
+              availableBlocks <= blocks else { return (0, 0) }
+        return (Int64(blocks * unit), Int64(availableBlocks * unit))
+    }
+
     static func read() -> [Volume]? {
         var mounts: UnsafeMutablePointer<statfs>?
         let count = getmntinfo_r_np(&mounts, MNT_NOWAIT)
@@ -98,8 +117,10 @@ enum VolumeReader {
             let id = values?.volumeUUIDString.map { "uuid:" + $0 } ?? "mount:\(fs.f_fsid.val.0):\(path)"
             guard seen.insert(id).inserted else { continue }
             let fallback = path == "/" ? "启动磁盘" : url.lastPathComponent
-            let capacity = values?.volumeTotalCapacity.map(Int64.init) ?? Int64(clamping: fs.f_blocks * UInt64(fs.f_bsize))
-            let available = values?.volumeAvailableCapacity.map(Int64.init) ?? Int64(clamping: fs.f_bavail * UInt64(fs.f_bsize))
+            let (capacity, available) = sizes(capacity: values?.volumeTotalCapacity,
+                                              available: values?.volumeAvailableCapacity,
+                                              blocks: fs.f_blocks, availableBlocks: fs.f_bavail,
+                                              blockSize: fs.f_bsize)
             rows.append(Volume(id: id, path: path, name: values?.volumeName ?? fallback,
                                capacity: capacity, available: available))
         }

@@ -3,16 +3,22 @@ import Observation
 
 enum Display {
     static func memory(_ value: MemoryReading?) -> String {
-        guard let value, let used = value.used, value.total > 0 else { return "—" }
+        guard let value, let used = value.used, value.total > 0, used <= value.total else { return "—" }
         let unit = 1_073_741_824.0
-        return String(format: "%.1f / %.0f GB", Double(used)/unit, Double(value.total)/unit)
+        return String(format: "约 %.1f / %.0f GB", Double(used)/unit, Double(value.total)/unit)
     }
     static func swap(_ bytes: UInt64?) -> String {
         guard let bytes else { return "—" }
+        if bytes > 0 && bytes < 1 << 20 { return "<1 MB" }
         if bytes >= 1 << 30 { return String(format: "%.1f GB", Double(bytes)/1_073_741_824) }
         return "\(bytes / 1_048_576) MB"
     }
+    static func available(_ volume: Volume) -> String {
+        guard volume.fraction != nil else { return "—" }
+        return "\(space(volume.available)) 可用"
+    }
     static func space(_ bytes: Int64) -> String {
+        if bytes > 0 && bytes < 1_000_000 { return "<1 MB" }
         let gb = Double(bytes)/1e9
         if gb >= 1000 { return String(format: "%.2f TB", gb/1000) }
         if gb >= 10 { return String(format: "%.0f GB", gb) }
@@ -254,7 +260,7 @@ final class PanelController: NSViewController {
     private func updateCapacity(_ volumes: [Volume]) {
         for (volume, row) in zip(volumes, diskControls) {
             row.bar.fraction = volume.fraction
-            let text = volume.fraction == nil ? "—" : "\(Display.space(volume.available)) 可用"
+            let text = Display.available(volume)
             guard row.amount.stringValue != text else { continue }
             row.amount.stringValue = text
             let width = min(128, row.amount.fittingSize.width)

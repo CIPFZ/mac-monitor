@@ -33,14 +33,73 @@ import Darwin
     #expect(Volume(id: "", path: "", name: "", capacity: 100, available: 25).fraction == 0.75)
 }
 
-@Test func memoryEstimate() {
-    func result(_ external: Int64) -> UInt64? {
-        MemoryReading.estimate(active: 100, inactive: 50, wired: 20, compressed: 5,
-                               external: external, purgeable: 5, pageSize: 16_384, total: 120 * 16_384)
+@Test func memoryEstimateUsesActualPageSizeAndCountsCacheOnce() {
+    for size: UInt64 in [4096, 16384] {
+        let value = MemoryReading.estimate(free: 20, speculative: 6, external: 40,
+                                           purgeable: 5, pageSize: size, total: 100 * size)
+        #expect(value == 41 * size)
+        #expect(MemoryReading.estimate(free: 20, speculative: 0, external: 80, purgeable: 0,
+                                       pageSize: size, total: 100 * size) == 0)
     }
-    #expect(result(70) == 100 * 16_384)
-    #expect(result(180) == nil)
-    #expect(result(1) == nil)
+}
+
+@Test func invalidMemoryCountersNeverWrap() {
+    func estimate(_ free: UInt32, _ spec: UInt32, _ external: UInt32, _ size: UInt64, _ total: UInt64) -> UInt64? {
+        MemoryReading.estimate(free: free, speculative: spec, external: external, purgeable: 0,
+                               pageSize: size, total: total)
+    }
+    #expect(estimate(1, 2, 4, 4096, 40960) == nil)
+    #expect(estimate(0, 0, 0, 0, 40960) == nil)
+    #expect(estimate(0, 0, 0, 4096, 0) == nil)
+    #expect(estimate(.max, 0, .max, .max, .max) == nil)
+}
+
+@Test func unavailableAndZeroStayDistinct() {
+    #expect(Display.memory(nil) == "—")
+    let memory = MemoryReading(total: 8 << 30, used: 5 << 30, swap: nil, pressure: .unknown)
+    #expect(Display.memory(memory) == "约 5.0 / 8 GB")
+    #expect(Display.swap(nil) == "—")
+    #expect(Display.swap(0) == "0 MB")
+    #expect(Display.swap(4096) == "<1 MB")
+    #expect(Display.swap(1 << 30) == "1.0 GB")
+    for (raw, level): (Int32, Pressure) in [(0, .unknown), (1, .normal), (2, .warning), (4, .critical), (8, .unknown)] {
+        #expect(SystemMetrics.pressure(level: raw) == level)
+    }
+}
+
+@Test func diskFallbackUsesOneSourceAndChecksOverflow() {
+    let normal = VolumeReader.sizes(capacity: 100, available: 25, blocks: 8, availableBlocks: 3, blockSize: 4096)
+    #expect(normal.0 == 100 && normal.1 == 25)
+    let partial = VolumeReader.sizes(capacity: 100, available: nil, blocks: 8, availableBlocks: 3, blockSize: 4096)
+    #expect(partial.0 == 32768 && partial.1 == 12288)
+    let overflow = VolumeReader.sizes(capacity: nil, available: nil, blocks: .max, availableBlocks: 1, blockSize: 4096)
+    #expect(overflow.0 == 0 && overflow.1 == 0)
+    func label(_ available: Int64) -> String {
+        Display.available(Volume(id: "demo", path: "/", name: "Test", capacity: 1_000_000_000, available: available))
+    }
+    #expect(label(-1) == "—")
+    #expect(label(1_000_000_001) == "—")
+    #expect(label(0) == "0 MB 可用")
+    #expect(label(4096) == "<1 MB 可用")
+    #expect(label(1_000_000_000) == "1.0 GB 可用")
+}
+
+@Test func cpuGapAndWakeNeedANewBaseline() {
+    var history = CPUHistory()
+    func load(_ n: UInt64) -> Ticks { Ticks(user: n, system: 2*n, idle: 4*n, nice: n) }
+    history.record(load(1), at: 1)
+    history.record(load(2), at: 2)
+    #expect(history.current == 0.5)
+    history.record(nil, at: 3)
+    history.record(load(4), at: 4)
+    #expect(history.current == nil)
+    history.record(load(5), at: 5)
+    #expect(history.points.first?.segment != history.points.last?.segment)
+    history.reset()
+    history.record(load(10), at: 1000)
+    #expect(history.points.isEmpty && history.current == nil)
+    history.record(load(11), at: 1003)
+    #expect(history.current == 0.5)
 }
 
 @Test func rapidVisibilityChangesKeepFullMinute() {

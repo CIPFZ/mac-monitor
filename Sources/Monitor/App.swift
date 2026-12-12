@@ -16,7 +16,7 @@ struct MonitorApp {
             print("CPU", cpu.current.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
             print("内存", Display.memory(memory), memory.pressure.rawValue, "Swap", Display.swap(memory.swap))
             for disk in VolumeReader.read() ?? [] {
-                print(disk.name, Display.space(disk.available), "可用", disk.persistent ? "UUID" : "会话")
+                print(disk.name, Display.available(disk), disk.persistent ? "UUID" : "会话")
             }
             return
         }

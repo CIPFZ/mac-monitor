@@ -60,11 +60,14 @@ struct MemoryReading: Sendable {
     let swap: UInt64?
     var pressure: Pressure
 
-    static func estimate(active: Int64, inactive: Int64, wired: Int64, compressed: Int64,
-                         external: Int64, purgeable: Int64, pageSize: UInt64, total: UInt64) -> UInt64? {
-        let pages = active + inactive + wired + compressed - external - purgeable
-        guard pages >= 0, pageSize > 0, UInt64(pages) <= total / pageSize else { return nil }
-        return UInt64(pages) * pageSize
+    // Speculative file pages are already part of free_count. Count them
+    // with the file cache only once. Keep the result an estimate.
+    static func estimate(free: UInt32, speculative: UInt32, external: UInt32, purgeable: UInt32,
+                         pageSize: UInt64, total: UInt64) -> UInt64? {
+        guard total > 0, pageSize > 0, speculative <= free else { return nil }
+        let unused = UInt64(free - speculative) + UInt64(external) + UInt64(purgeable)
+        guard unused <= total / pageSize else { return nil }
+        return total - unused * pageSize
     }
 }
 

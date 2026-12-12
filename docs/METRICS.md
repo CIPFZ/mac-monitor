@@ -1,6 +1,6 @@
 # 指标定义与对照方法
 
-0.9.0 沿用 0.6.1 的计算口径。内存估值和可用容量需随原型实测，截图样例不能用作校准值。
+0.9.1 修改已用内存估算和磁盘容量回退，见 [实测对照](ACCURACY-0.9.1.md)。
 
 ## CPU
 
@@ -10,7 +10,7 @@
 
 ## 内存
 
-- 总量读取 physicalMemory。用 host_statistics64 的 VM 计数与运行时页大小估算已用量。初始估值为活动页、非活动页、联动页和压缩器占用页之和，减去文件支持页和可清除页，再乘页大小。使用有符号中间值，超界时不展示，先核对统计范围与重叠。
+- 物理内存读取 physicalMemory。通过 host_statistics64 获取一份 VM 快照。空闲页扣除已计入的预读页，再加文件支持页和可清除页，作为可回收页估计。用物理内存减去该页数与运行时页大小的乘积。预读页多于空闲页、总量或页大小为零、扣除量超出总内存时显示“—”。界面以“约”标明估计值。
 - 优先读取 kern.memorystatus_vm_pressure_level，读取失败时使用 DispatchSourceMemoryPressure 的 normal、warning、critical 事件更新“正常、紧张、不足”。尚无可靠初值时显示“压力待确认”。不根据已用百分比推断。事件等级与系统压力曲线的口径可能不同。
 - 通过 vm.swapusage 读取已用交换字节。读取失败显示“—”，不要把读取失败显示成零。
 - 对照同一时间的活动监视器，分别记录空闲、常用负载、应用关闭后的差异。若存在系统性误差，在面板标明“约”并调整口径。
@@ -19,7 +19,7 @@
 
 枚举本地可见、可浏览的卷，保留启动盘、用户卷和外接盘。排除隐藏辅助卷、网络卷与重复挂载。启动卷组使用一个用户可见条目，按卷标识去重。独立的 APFS 卷可能共享容器容量，不做跨卷求和。
 
-采用同一卷的 volumeTotalCapacity 与 volumeAvailableCapacity。资源属性缺失时回退到挂载表中的块统计。可用比例为可用字节除以总字节，进度条显示其补数。容量按十进制 GB 显示，内存按 1024 进制并与系统单位展示习惯对照。可清理空间和快照可能使结果与 Finder 不同。零容量或不可访问时显示“—”。每 30 秒更新，挂载、卸载、唤醒后立即重查。拔出后丢弃旧查询。
+采用同一卷的 volumeTotalCapacity 与 volumeAvailableCapacity。任一容量属性缺失时，两项一起回退到挂载表中的块统计，检查块大小和乘法上界。可用比例为可用字节除以总字节，进度条显示其补数。容量按十进制 GB 显示，内存按 1024 进制并与系统单位展示习惯对照。可清理空间和快照可能使结果与 Finder 不同。零容量或不可访问时显示“—”。每 30 秒更新，挂载、卸载、唤醒后立即重查。拔出后丢弃旧查询。
 
 ## 性能与数据保留
 
@@ -29,4 +29,4 @@
 
 测量时区分每秒采样的最高值、进程历史峰值和第 95 百分位。跨版本对照保持相同的测量探针和采样周期，单独记录中断唤醒和处理器封装空闲唤醒。详见 [0.8.0 复查](PERFORMANCE-0.8.0-AUDIT.md)。
 
-参考 [Apple 内存指标说明](https://support.apple.com/zh-cn/guide/activity-monitor/-actmntr1004/mac) 与 [系统内存压力事件](https://developer.apple.com/documentation/dispatch/dispatchsourcememorypressure)。
+参考 [Apple 内存指标说明](https://support.apple.com/zh-cn/guide/activity-monitor/actmntr1004/mac) 与 [系统内存压力事件](https://developer.apple.com/documentation/dispatch/dispatchsourcememorypressure)。

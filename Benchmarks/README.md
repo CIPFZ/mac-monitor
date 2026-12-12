@@ -104,3 +104,7 @@ xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Inspect.swi
 运行 `Benchmarks/build.sh --interaction`，从访达打开输出的 MonitorInteraction.app。可以给脚本追加旧版 Sources 目录作对照。测试用独立标识、模拟快照和模拟登录服务。仅在源码副本中让活动监视器查找立即失败，不启动外部应用。测试包会短暂激活、弹出面板、打开和最小化设置，随后自行退出。
 
 在同目录检查 `interaction-<UUID>.csv`，末行应为 `# complete`。当前版本共 13 项，全部应为 true。脚本调用应用自身的操作方法，Esc 事件直接交给键盘处理函数。弹层使用 applicationDefined，避免系统切换焦点干扰。另需手动验收实际菜单栏点击、外部收起和系统键盘焦点。详见 [日常交互验证](../docs/INTERACTION-0.9.0.md)。
+
+## 0.9.1 指标对照
+
+`Benchmarks/accuracy.sh` 使用正式采集代码与逐核计数、卷块统计做约一分钟对照。加 `--desktop` 构建独立桌面程序，打开后自动采集并退出。每份 VM 快照同时计算 0.9.0 和新版估值。结果、局限及复测方法见 [指标验证](../docs/ACCURACY-0.9.1.md)。
