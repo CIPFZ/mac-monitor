@@ -11,7 +11,7 @@ case "$1" in
     B) cp Sources/Monitor/*/*.swift "$dir/"
        cp Benchmarks/Alternatives/SwiftSettings.swift "$dir/Settings.swift"
        flags=(-D SWIFT_SETTINGS) ;;
-    C) cp Sources/Monitor/*/*.swift "$dir/"
+    C) cp "${2:-Sources}"/Monitor/*/*.swift "$dir/"
        flags=(-D NATIVE_SETTINGS) ;;
     *) exit 2 ;;
 esac

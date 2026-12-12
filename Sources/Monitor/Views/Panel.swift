@@ -149,7 +149,7 @@ final class PanelController: NSViewController {
     private let document = TopDownView()
     private let storage = TopDownView()
     private let footer = TopDownView()
-    private lazy var scroll = makeScrollView(document: document)
+    private var scroll: NSScrollView?
     private var errorLabel: NSTextField?
     private var diskRows: [DiskRow]? = []
     private var diskControls: [(name: NSTextField, amount: NSTextField, bar: Meter)] = []
@@ -185,7 +185,7 @@ final class PanelController: NSViewController {
         document.addSubview(header)
         document.addSubview(metrics)
         document.addSubview(storage)
-        root.addSubview(scroll)
+        root.addSubview(document)
         root.addSubview(footer)
         buildFooter()
         observeLayout()
@@ -217,20 +217,37 @@ final class PanelController: NSViewController {
         }
         updateCapacity(volumes)
         guard old != layout || footer.frame.isEmpty else { return }
-        scroll.frame = NSRect(x: 0, y: 0, width: PanelLayout.width, height: layout.viewportHeight)
-        if scroll.hasVerticalScroller != layout.scrolls {
-            scroll.hasVerticalScroller = layout.scrolls
-            if layout.scrolls { scroll.verticalScroller = SlimScroller() }
-        }
-        document.frame.size = NSSize(width: PanelLayout.width, height: layout.bodyHeight)
+        layoutBody()
         storage.frame = NSRect(x: 17, y: 240, width: 286, height: layout.bodyHeight - 240)
         footer.frame = NSRect(x: 17, y: layout.viewportHeight, width: 303, height: layout.footerHeight)
         errorLabel?.isHidden = !activity
         for button in footer.subviews.compactMap({ $0 as? NSButton }) {
             button.frame.origin.y = layout.footerHeight - 39
         }
-        if !layout.scrolls { document.scroll(.zero) }
         if old.size != layout.size { actions.resize() }
+    }
+
+    // Keep the same content and footer when a volume change crosses the
+    // height limit. A fitting panel needs neither a clip view nor a scroller.
+    private func layoutBody() {
+        let size = NSSize(width: PanelLayout.width, height: layout.bodyHeight)
+        if layout.scrolls {
+            document.frame.size = size
+            if scroll == nil {
+                document.removeFromSuperview()
+                let wrapper = makeScrollView(document: document)
+                view.addSubview(wrapper, positioned: .below, relativeTo: footer)
+                scroll = wrapper
+            }
+            scroll?.frame = NSRect(x: 0, y: 0, width: size.width, height: layout.viewportHeight)
+        } else {
+            if let scroll {
+                scroll.documentView = nil
+                view.replaceSubview(scroll, with: document)
+                self.scroll = nil
+            }
+            document.frame = NSRect(origin: .zero, size: size)
+        }
     }
 
     private func rebuildStorage(_ rows: [DiskRow]?) {

@@ -44,7 +44,7 @@ file=Benchmarks/results/presentation-0.9.2
 "$dir/Inspect" "$file.csv" > "$dir/result"
 diff -u "$file-summary.csv" "$dir/result"
 echo "3 diagnostic summaries and the interrupted redraw check passed."
-for version in 0.7.1 0.8.1 0.9.2 0.9.2-repeat; do
+for version in 0.7.1 0.8.1 0.9.2 0.9.2-repeat 0.9.3; do
     file="Benchmarks/results/idle-$version"
     "$dir/Inspect" "$file.csv" > "$dir/result"
     diff -u "$file-summary.csv" "$dir/result"
@@ -56,7 +56,30 @@ for edit in 'NR==4 {$2=100}' '$1=="later" {$9=2}' '$1=="repeated" {$10=5}'; do
         exit 1
     fi
 done
-echo "4 idle summaries and 3 negative cases passed."
+echo "5 idle summaries and 3 negative cases passed."
+
+folder=Benchmarks/results/memory-0.9.3
+for file in "$folder"/{before,after}-{1,2}.csv; do
+    "$dir/Inspect" "$file" > "$dir/result"
+    expected=0
+    if [[ "$file" == */before-* ]]; then expected=1; fi
+    awk -F, -v expected="$expected" 'NR==2 && $11!=expected {exit 1} END {if (NR!=2) exit 1}' "$dir/result"
+done
+for edit in 'NR==3 {$3+=12}' 'NR==5 {next}' 'NR==6 {$14=1}' 'NR==8 {$8=1}' \
+            '$2=="settled" {$13=4}' '/^#/ {next}'; do
+    awk -F, "BEGIN {OFS=\",\"} $edit {print}" "$folder/after-1.csv" > "$dir/invalid"
+    if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
+        echo "Invalid residency run accepted: $edit" >&2
+        exit 1
+    fi
+done
+for file in "$folder"/excluded/*.csv; do
+    if "$dir/Inspect" "$file" > /dev/null 2>&1; then
+        echo "Invalid residency run accepted: $file" >&2
+        exit 1
+    fi
+done
+echo "4 residency traces, 6 negative cases and 2 excluded traces passed."
 
 file=Benchmarks/results/stability-0.9.2
 "$dir/Summarize" "$file.csv" > "$dir/result"

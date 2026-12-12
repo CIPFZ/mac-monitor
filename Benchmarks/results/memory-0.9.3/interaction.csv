@@ -1,0 +1,15 @@
+scenario,passed
+startup,true
+open,true
+reopen_during_close,true
+immediate_launch_failure,true
+settings,true
+minimized,true
+restore_same_settings,true
+close_settings,true
+clear_failure,true
+closed,true
+cancel_reopen_with_escape,true
+settings_supersedes_failure,true
+history,true
+# complete

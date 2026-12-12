@@ -107,6 +107,40 @@ func idle(_ rows: [Row]) {
     }
 }
 
+func residency(_ rows: [Row]) {
+    let stages = ["before","open","steady","closed","open","closed","open","closed","open","closed","settled"]
+    let cycles = [0,1,1,1,2,2,3,3,4,4,4]
+    let waits: [String: Double] = ["before":10, "open":3, "steady":20, "closed":7, "settled":12]
+    check(rows.map { String($0[1]) } == stages, "Unexpected residency stages")
+    let wrappers = number(rows[1],13)
+    check(wrappers == 0 || wrappers == 1, "Invalid scroll view count")
+    for (i, row) in rows.enumerated() {
+        let stage = stages[i]
+        let wait = waits[stage]!
+        let dt = number(row,2) - (i == 0 ? 0 : number(rows[i-1],2))
+        check(dt >= wait - 0.05 && dt < wait + 2, "Unexpected interval at row \(i+1)")
+        check(row[0] == String(cycles[i]) && number(row,3) > 0 && number(row,7) >= number(row,3)
+              && number(row,4) > 0 && number(row,11) > 0 && number(row,12) <= 60, "Invalid residency sample")
+        _ = number(row,5)
+        _ = number(row,6)
+        let visible = stage == "open" || stage == "steady"
+        check(number(row,13) == (visible ? wrappers : 0) && (number(row,10) > 0) == (stage == "open"),
+              "Unexpected panel state")
+        if i > 0 {
+            for col in [7,8,9] {
+                check(number(row,col) >= number(rows[i-1],col), "Counter reset")
+            }
+        }
+    }
+    check(number(rows[10],12) >= 55, "History too short")
+    func delta(_ column: Int) -> Double { number(rows[2],column) - number(rows[1],column) }
+    let warm = [4,6,8].map { number(rows[$0],10) }.sorted()[1]
+    let times = [number(rows[1],10), warm, 100 * delta(8) / delta(2), delta(9) / delta(2)]
+    let sizes = [mb(rows[0],3),mb(rows[1],3),mb(rows[2],3),mb(rows[10],3),mb(rows[10],4),mb(rows[10],7)]
+    print("before_MB,open_MB,steady_MB,settled_MB,settled_heap_MB,peak_MB,cold_ms,warm_ms,cpu_pct,interrupts_per_s,scrollers")
+    print((sizes + times.map(format) + [String(Int(wrappers))]).joined(separator: ","))
+}
+
 check(CommandLine.arguments.count == 2, "Usage: Inspect diagnostic.csv")
 let data = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 let lines = data.split(whereSeparator: \.isNewline)
@@ -115,6 +149,9 @@ let rows = lines.dropFirst().dropLast().map { $0.split(separator: ",", omittingE
 if lines[0].hasPrefix("phase,seconds,cpu_s,footprint,interrupts,") {
     check(rows.allSatisfy { $0.count == 11 }, "Unexpected idle columns")
     idle(rows)
+} else if lines[0] == "cycle,stage,seconds,footprint,heap,graphics,purgeable,lifetime_peak,cpu_s,interrupts,show_ms,history_points,history_span_s,scrollers" {
+    check(rows.allSatisfy { $0.count == 14 }, "Unexpected residency columns")
+    residency(rows)
 } else if lines[0].hasPrefix("cycle,content,animation,stage,") {
     check(rows.allSatisfy { $0.count == 13 }, "Unexpected presentation columns")
     presentation(rows)

@@ -34,10 +34,11 @@ import Testing
         for show in [true, false, true] {
             for volume in store.volumes { store.preferences.show(volume, show) }
             let controller = panel(store)
-            let scroll = try #require(controller.view.subviews.first as? NSScrollView)
-            let document = try #require(scroll.documentView)
-            #expect(!scroll.hasVerticalScroller)
-            #expect(ceil(document.frame.height * scale) <= floor(scroll.contentSize.height * scale))
+            let document = try #require(controller.view.subviews.first as? TopDownView)
+            let footer = try #require(controller.view.subviews.last)
+            #expect(document.enclosingScrollView == nil)
+            #expect(ceil(document.frame.height * scale) <= floor(footer.frame.minY * scale))
+            #expect(document.frame.maxY == footer.frame.minY)
             if show { #expect(controller.panelFittingSize == initial) }
             else { #expect(controller.panelFittingSize.height < initial.height) }
         }
@@ -74,12 +75,53 @@ import Testing
     let store = MonitorStore(preview: true)
     let controller = panel(store, height: 340)
     let scroll = try #require(controller.view.subviews.first as? NSScrollView)
-    #expect(scroll.hasVerticalScroller)
-    for show in [false, true] {
+    let document = try #require(scroll.documentView)
+    let footer = try #require(controller.view.subviews.last)
+    let history = store.history.points.map(\.time)
+    for show in [false, true, false, true] {
         for volume in store.volumes { store.preferences.show(volume, show) }
-        for _ in 0..<20 where scroll.hasVerticalScroller != show { await Task.yield() }
-        #expect(scroll.hasVerticalScroller == show)
+        for _ in 0..<20 where (document.enclosingScrollView != nil) != show { await Task.yield() }
+        if show {
+            let active = try #require(controller.view.subviews.first as? NSScrollView)
+            #expect(active.documentView === document)
+            #expect(active.hasVerticalScroller)
+            #expect(active.verticalScroller is SlimScroller)
+            #expect(active.contentView.bounds.minY == 0)
+        } else {
+            #expect(document.superview === controller.view)
+            #expect(document.enclosingScrollView == nil)
+            #expect(document.frame.origin == .zero)
+        }
+        #expect(controller.view.subviews.count == 2)
+        #expect(controller.view.subviews.last === footer)
         #expect(controller.panelFittingSize.height == (show ? 340 : 289))
+        #expect(store.history.points.map(\.time) == history)
+    }
+}
+
+@MainActor @Test func errorFooterOnlyScrollsWhenNeeded() async throws {
+    let store = MonitorStore(preview: true)
+    let controller = panel(store, height: 419)
+    let document = try #require(controller.view.subviews.first as? TopDownView)
+    let footer = try #require(controller.view.subviews.last)
+    let buttons = footer.subviews.compactMap { $0 as? NSButton }
+    #expect(!buttons.isEmpty)
+    for failed in [true, false, true, false] {
+        store.activityFailure = failed
+        for _ in 0..<20 where (document.enclosingScrollView != nil) != failed { await Task.yield() }
+        #expect(controller.panelFittingSize.height == 419)
+        #expect(footer.frame.minY == (failed ? 349 : 370))
+        #expect(footer.subviews.compactMap { $0 as? NSButton } == buttons)
+        if failed {
+            let scroll = try #require(document.enclosingScrollView)
+            #expect(scroll.frame.maxY == footer.frame.minY)
+            document.scroll(NSPoint(x: 0, y: 20))
+            #expect(scroll.contentView.bounds.minY > 0)
+        } else {
+            #expect(document.superview === controller.view)
+            #expect(document.frame.origin == .zero)
+            #expect(document.frame.maxY == footer.frame.minY)
+        }
     }
 }
 
@@ -248,8 +290,8 @@ import Testing
     }
     store.acceptVolumes(volumes)
     let controller = panel(store)
-    let scroll = try #require(controller.view.subviews.first as? NSScrollView)
-    let storage = try #require(scroll.documentView?.subviews.last)
+    let document = try #require(controller.view.subviews.first as? TopDownView)
+    let storage = try #require(document.subviews.last)
     let labels = storage.subviews.compactMap { $0 as? NSTextField }.filter { $0.toolTip != nil }
     #expect(Set(labels.map(\.stringValue)).count == 2)
     #expect(labels.allSatisfy { $0.lineBreakMode == .byTruncatingMiddle })
@@ -271,7 +313,7 @@ import Testing
     #expect(!store.volumeFailure)
     #expect(store.visibleVolumes == [volumes[1]])
     #expect(controller.panelFittingSize.height == 377)
-    #expect(!scroll.hasVerticalScroller)
+    #expect(document.enclosingScrollView == nil)
 }
 
 @MainActor @Test func identicalDiskReadIsSilent() {
@@ -300,10 +342,17 @@ import Testing
     #expect(scroll.hasVerticalScroller && scroll.verticalScroller is SlimScroller)
     #expect(scroll.contentView.bounds.minY > 0)
     #expect(settings.scrollOffset > 0)
+    let previousHeight = document.frame.height
+    store.acceptVolumes(Array(store.volumes.prefix(8)))
+    for _ in 0..<20 where document.frame.height == previousHeight { await Task.yield() }
+    #expect(document.frame.height < previousHeight)
+    #expect(document.enclosingScrollView === scroll)
+    #expect(scroll.contentView.bounds.maxY <= document.frame.height)
     store.acceptVolumes(original)
-    for _ in 0..<20 where scroll.hasVerticalScroller || settings.scrollOffset > 0 { await Task.yield() }
+    for _ in 0..<20 where document.enclosingScrollView != nil || settings.scrollOffset > 0 { await Task.yield() }
     #expect(settings.scrollOffset == 0)
-    #expect(scroll.contentView.bounds.minY == 0)
-    #expect(!scroll.hasVerticalScroller)
+    #expect(scroll.superview == nil && scroll.documentView == nil)
+    #expect(document.superview === controller.view)
+    #expect(document.frame.origin == .zero)
     #expect(controller.panelFittingSize.height == 419)
 }

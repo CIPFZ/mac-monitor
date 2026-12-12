@@ -3,18 +3,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-}"
 source_dir=Sources
-if [[ ( "$mode" == --profile-vm || "$mode" == --idle || "$mode" == --interaction ) && -n "${2:-}" ]]; then
+if [[ ( "$mode" == --residency || "$mode" == --profile-vm || "$mode" == --idle || "$mode" == --interaction ) && -n "${2:-}" ]]; then
     source_dir="$2"
     test -f "$source_dir/Monitor/App.swift"
 fi
 case "$mode" in
     ""|--interaction|--idle|--latency|--stages|--preview-many) set -- ;;
-    --presentation|--redraw) set -- -D DETAILED_VM ;;
+    --residency|--presentation|--redraw) set -- -D DETAILED_VM ;;
     --full-vm) set -- -D DETAILED_VM -D FULL_CHECK ;;
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--full-vm|--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--residency [Sources]|--full-vm|--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"
@@ -79,6 +79,19 @@ elif [[ "$mode" == --redraw ]]; then
     grep -q 'Redraw.shared.tick' "$store"
     grep -q 'Redraw.shared.begin' "$main"
     cat Benchmarks/ProcessSample.swift Benchmarks/Redraw.swift >> "$main"
+elif [[ "$mode" == --residency ]]; then
+    sed -i '' -e 's/MonitorStore(preview: preview)/MonitorStore(preview: preview, loginService: MockLoginService())/' \
+        -e 's/button.action = #selector(toggle)/button.action = nil/' \
+        -e '/^        store.start()$/a\
+        Task { do { try await Residency.shared.run(self) } catch { NSApp.terminate(nil) } }
+' -e '/func popoverDidShow(_ notification: Notification) {/a\
+        Residency.shared.shown = ProcessInfo.processInfo.systemUptime
+' "$main"
+    sed -i '' 's/Preferences(defaults: preview ? nil : .standard)/Preferences(defaults: nil)/' "$store"
+    test "$(grep -c 'Residency.shared' "$main")" -eq 2
+    grep -q 'MockLoginService()' "$main"
+    grep -q 'Preferences(defaults: nil)' "$store"
+    cat Benchmarks/ProcessSample.swift Benchmarks/Residency.swift >> "$main"
 elif [[ "$mode" == --presentation ]]; then
     sed -i '' -e 's/MonitorStore(preview: preview)/MonitorStore(preview: preview, loginService: MockLoginService())/' \
         -e '/^        store.start()$/a\
@@ -126,6 +139,7 @@ else
     cat Benchmarks/ProcessSample.swift Benchmarks/Baseline.swift >> "$main"
 fi
 name=MonitorBaseline
+if [[ "$mode" == --residency ]]; then name=MonitorResidency; fi
 if [[ "$mode" == --full-vm ]]; then
     name=MonitorStability
     sed -i '' -e 's/button.action = #selector(toggle)/button.action = nil/' \

@@ -125,3 +125,25 @@ xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Inspect.swi
 第二条命令仅接受包含完整 VM 分项和结束标记的长测。按阶段首点计时，以达到每个整分钟的首个样本为边界。相邻窗口共用端点，内存按实际时间加权，CPU 和唤醒用计数差除以实际时长。每分钟与整段的结果略有差异属于正常情况。分析时还会拒绝间隔短于目标周期 90%、达到两个周期、过渡超过 10 秒的记录。以上是测量质量检查，不改变应用的刷新策略。堆、图形内存与物理占用统计范围重叠，不能相加。
 
 先让测试完整结束，再分别运行 `--idle` 和 `--presentation` 对照。后者的高频采样只用于检查过渡峰值及分项。归档时将时间戳与系统运行时间分别减去首行对应值，核对转换前后两份汇总一致。不归档用户的系统用量历史。
+
+## 0.9.3 直接显示正文与常驻滚动容器的对照
+
+在同一工作区使用同一个探针和两套源码。以下命令把旧源码解到独立的临时目录。无窗口实验使用模拟双卷，桌面实验使用系统采样、独立默认偏好和模拟登录服务。
+
+```sh
+mkdir -p .build
+old=$(mktemp -d "$PWD/.build/reference.XXXXXX")
+git archive 9f60133 Sources | tar -x -C "$old"
+Benchmarks/memory.sh C "$old/Sources"
+Benchmarks/memory.sh C
+Benchmarks/build.sh --residency "$old/Sources"
+Benchmarks/build.sh --residency
+xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Inspect.swift -o .build/Inspect
+for trace in Benchmarks/results/memory-0.9.3/{before,after}-{1,2}.csv; do
+    .build/Inspect "$trace"
+done
+```
+
+用访达按旧、新、新、旧的顺序逐个启动两个 MonitorResidency.app。每次等进程自动退出，使用同级新生成的 residency-编号.csv。保持双卷面板 320 × 419 pt、屏幕唤醒，避免遮挡。探针保留系统动画，固定弹层避免失焦收起。启动 10 秒后记录起点，四轮开合各等待展开 3 秒和收起 7 秒。第一轮额外展开 20 秒测 CPU 与中断唤醒，最后一轮额外收起 12 秒观察回落。显示延迟取调用展开至收到 popoverDidShow 的时间。检查旧控制器和弹层的弱引用、未过期历史时间戳和末次历史跨度。scrollers 指根视图中 NSScrollView 的数量，与滑块是否可见无关。
+
+对每个文件执行 `.build/Inspect 路径/文件.csv`。仅采用完整、阶段顺序正确、每段等待超时不足 2 秒、计数器单调且历史通过检查的记录。CPU 与唤醒只计算第一轮展开的两个采样点之间的差值。各内存项有重叠，不可相加。更长的收起窗口继续用 --idle 核对。探针代码只编进临时包。
