@@ -40,8 +40,11 @@ if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
     echo "Failed to reject a gap between redraw blocks" >&2
     exit 1
 fi
-echo "2 diagnostic summaries and the interrupted redraw check passed."
-for version in 0.7.1 0.8.1; do
+file=Benchmarks/results/presentation-0.9.2
+"$dir/Inspect" "$file.csv" > "$dir/result"
+diff -u "$file-summary.csv" "$dir/result"
+echo "3 diagnostic summaries and the interrupted redraw check passed."
+for version in 0.7.1 0.8.1 0.9.2 0.9.2-repeat; do
     file="Benchmarks/results/idle-$version"
     "$dir/Inspect" "$file.csv" > "$dir/result"
     diff -u "$file-summary.csv" "$dir/result"
@@ -53,4 +56,42 @@ for edit in 'NR==4 {$2=100}' '$1=="later" {$9=2}' '$1=="repeated" {$10=5}'; do
         exit 1
     fi
 done
-echo "2 idle summaries and 3 negative cases passed."
+echo "4 idle summaries and 3 negative cases passed."
+
+file=Benchmarks/results/stability-0.9.2
+"$dir/Summarize" "$file.csv" > "$dir/result"
+diff -u "$file-summary.csv" "$dir/result"
+"$dir/Summarize" "$file.csv" --minutes > "$dir/result"
+diff -u "$file-minutes.csv" "$dir/result"
+echo "Full stability summary and per-minute trends passed."
+
+# Synthetic counters only. The four-second phase transitions are outside each window.
+head -n 1 Benchmarks/results/audit/repeat-0.8.0.csv > "$dir/full"
+awk 'BEGIN {
+    OFS=","
+    split("warmup closed open return", names)
+    for (p=1; p<=4; p++) {
+        step=(p==3 ? 1 : 3)
+        for (t=0; t<=(p==1 ? 60 : 600); t+=step) {
+            s=start+t
+            print names[p],s,s,s/100,10000000+t*10000,30000000,2*s,s,4,(p==3),(p==3),(p>2 ? p-2 : 0),20000000,0,0,1000000,0,2000000,0,0,150,0
+        }
+        start=s+4
+    }
+    print "# complete"
+}' >> "$dir/full"
+"$dir/Summarize" "$dir/full" --minutes > "$dir/minutes"
+awk -F, 'NR==1 {next}
+    {m=(NR-2)%10+1}
+    $2!=m || $3!=60 || sprintf("%.6f",$4)!=sprintf("%.6f",9.7+0.6*m) || $5!=2 || $6!=1 || $7!=1 || $8!=2 || $9!=1 {bad=1}
+    END {exit (bad || NR!=31)}' "$dir/minutes"
+for edit in 'NR==8 {next}' 'NR==29 {next}' '$1=="open" && $2==702 {next}' \
+            '$1=="return" {$3+=12}' 'NR==2 {$5="inf"}' 'NR==1 {$18="wrong"}' \
+            '$1=="return" && $2>1870 {next}'; do
+    awk -F, "BEGIN {OFS=\",\"} $edit {print}" "$dir/full" > "$dir/invalid"
+    if "$dir/Summarize" "$dir/invalid" --minutes > /dev/null 2>&1; then
+        echo "Unreliable minute analysis accepted: $edit" >&2
+        exit 1
+    fi
+done
+echo "30 synthetic minute windows and 7 negative cases passed."

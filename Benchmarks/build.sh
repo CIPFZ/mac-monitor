@@ -10,10 +10,11 @@ fi
 case "$mode" in
     ""|--interaction|--idle|--latency|--stages|--preview-many) set -- ;;
     --presentation|--redraw) set -- -D DETAILED_VM ;;
+    --full-vm) set -- -D DETAILED_VM -D FULL_CHECK ;;
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--full-vm|--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"
@@ -125,6 +126,16 @@ else
     cat Benchmarks/ProcessSample.swift Benchmarks/Baseline.swift >> "$main"
 fi
 name=MonitorBaseline
+if [[ "$mode" == --full-vm ]]; then
+    name=MonitorStability
+    sed -i '' -e 's/button.action = #selector(toggle)/button.action = nil/' \
+        -e 's/button.toolTip = store.preview .*/button.toolTip = "监视器 · 自动测试中"/' "$main"
+    grep -q 'button.action = nil' "$main"
+    sed -i '' 's/MonitorStore(preview: preview)/MonitorStore(preview: preview, loginService: MockLoginService())/' "$main"
+    sed -i '' 's/Preferences(defaults: preview ? nil : .standard)/Preferences(defaults: nil)/' "$store"
+    grep -q 'MockLoginService()' "$main"
+    grep -q 'Preferences(defaults: nil)' "$store"
+fi
 if [[ "$mode" == --interaction ]]; then name=MonitorInteraction; fi
 if [[ "$mode" == --idle ]]; then name=MonitorIdle; fi
 if [[ "$mode" == --redraw ]]; then name=MonitorRepaint; fi

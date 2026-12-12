@@ -29,4 +29,6 @@
 
 测量时区分每秒采样的最高值、进程历史峰值和第 95 百分位。跨版本对照保持相同的测量探针和采样周期，单独记录中断唤醒和处理器封装空闲唤醒。详见 [0.8.0 复查](PERFORMANCE-0.8.0-AUDIT.md)。
 
+[0.9.2 长测](STABILITY-0.9.2.md) 增加逐分钟分析与开合前后的历史保留检查。进程历史峰值包含开合过渡，稳态采样峰值仅取对应阶段的实际读数。后台对比同时报告全段和去掉双方首分钟的结果。
+
 参考 [Apple 内存指标说明](https://support.apple.com/zh-cn/guide/activity-monitor/actmntr1004/mac) 与 [系统内存压力事件](https://developer.apple.com/documentation/dispatch/dispatchsourcememorypressure)。

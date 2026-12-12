@@ -62,7 +62,10 @@ final class Baseline {
             let visible = app.panelHost?.view.window?.occlusionState.contains(.visible) == true
             guard shown == (phase == "open"), app.settingsWindow?.isVisible != true,
                   panelGeneration == (phase == "open" ? 1 : (phase == "return" || phase == "released") ? 2 : 0)
-            else { throw ProbeError.interaction }
+            else {
+                finish("interaction phase=\(phase) shown=\(shown) generation=\(panelGeneration) settings=\(app.settingsWindow?.isVisible == true)")
+                return
+            }
             if start == 0 { start = s.time }
             pending += "\(phase),\(date.timeIntervalSince1970),\(s.time),\(s.cpu),\(s.footprint),\(s.resident),\(s.interrupts),\(s.packageIdle),\(s.threads),\(shown ? 1 : 0),\(visible ? 1 : 0),\(panelGeneration)"
             #if DETAILED_VM
@@ -116,6 +119,13 @@ final class Baseline {
             changing = true
             let opening = phase == "closed"
             Task { @MainActor in
+                #if FULL_CHECK
+                let before = app.store.history.points.map(\.time)
+                guard let oldest = before.first, app.store.history.time - oldest >= 55 else {
+                    self.finish("short history before panel change")
+                    return
+                }
+                #endif
                 if opening {
                     app.panel.behavior = .applicationDefined
                     app.showPanel()
@@ -132,6 +142,14 @@ final class Baseline {
                 }
                 #if !RETENTION_CHECK
                 if !opening && self.detached != nil { self.finish("host still alive"); return }
+                #endif
+                #if FULL_CHECK
+                let history = app.store.history
+                let retained = before.filter { history.time - $0 <= CPUHistory.duration }
+                guard !retained.isEmpty, history.points.map(\.time).starts(with: retained) else {
+                    self.finish("history lost during panel change")
+                    return
+                }
                 #endif
                 self.phase = opening ? "open" : "return"
                 self.changing = false
