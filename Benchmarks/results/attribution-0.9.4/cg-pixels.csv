@@ -1,0 +1,17 @@
+appearance,color,destination,scale,max_delta,mean_delta,alpha_max_delta
+NSAppearanceNameAqua,blue,sRGB,1,0,0.0,0
+NSAppearanceNameAqua,blue,sRGB,2,0,0.0,0
+NSAppearanceNameAqua,blue,displayP3,1,0,0.0,0
+NSAppearanceNameAqua,blue,displayP3,2,0,0.0,0
+NSAppearanceNameAqua,cyan,sRGB,1,0,0.0,0
+NSAppearanceNameAqua,cyan,sRGB,2,0,0.0,0
+NSAppearanceNameAqua,cyan,displayP3,1,0,0.0,0
+NSAppearanceNameAqua,cyan,displayP3,2,0,0.0,0
+NSAppearanceNameDarkAqua,blue,sRGB,1,0,0.0,0
+NSAppearanceNameDarkAqua,blue,sRGB,2,0,0.0,0
+NSAppearanceNameDarkAqua,blue,displayP3,1,0,0.0,0
+NSAppearanceNameDarkAqua,blue,displayP3,2,0,0.0,0
+NSAppearanceNameDarkAqua,cyan,sRGB,1,0,0.0,0
+NSAppearanceNameDarkAqua,cyan,sRGB,2,0,0.0,0
+NSAppearanceNameDarkAqua,cyan,displayP3,1,0,0.0,0
+NSAppearanceNameDarkAqua,cyan,displayP3,2,0,0.0,0

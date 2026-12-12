@@ -141,6 +141,55 @@ func residency(_ rows: [Row]) {
     print((sizes + times.map(format) + [String(Int(wrappers))]).joined(separator: ","))
 }
 
+func attribution(_ rows: [Row]) {
+    let order = ["before", "openingPeak", "shown", "closed", "settled",
+                 "openingPeak", "shown", "closed", "settled", "later"]
+    check(rows.map { String($0[2]) } == order, "Missing attribution stage")
+    let mode = String(rows[0][0])
+    check(["empty", "panel", "detached"].contains(mode), "Unknown mode")
+    let window = mode == "detached" ? "0" : "1"
+    for (i, row) in rows.enumerated() {
+        let cycle = i == 0 ? 0 : i <= 4 ? 1 : 2
+        check(row[0] == mode && row[1] == String(cycle), "Mixed attribution runs")
+        check(number(row,4) > 0 && number(row,5) > 0 && number(row,8) >= number(row,4), "Invalid footprint")
+        let peak = row[2] == "openingPeak"
+        for col in 3..<(peak ? 11 : 22) { _ = number(row,col) }
+        if i > 0 {
+            check(number(row,3) > number(rows[i-1],3) && number(row,8) >= number(rows[i-1],8), "Clock or peak reset")
+        }
+        if peak {
+            check(row[11...].allSatisfy { $0.isEmpty }, "Peak must only include simultaneous counters")
+            continue
+        }
+        if row[2] == "shown" {
+            check(row[16] == window && row[18] == window && row[17] == "1", "Wrong presentation")
+            check(mode == "empty" ? row[19] == "1" : number(row,19) > 1, "Wrong view tree")
+        } else {
+            check(row[16...19].allSatisfy { $0 == "0" }, "Window, popover, controller or view still live")
+        }
+        check(number(row,20) >= 1 && number(row,21) <= 60, "Invalid history")
+    }
+    check(number(rows[9],21) >= 55, "History too short")
+    func interval(_ a: Int, _ b: Int, _ range: Range<Double>) {
+        check(range.contains(number(rows[b],3) - number(rows[a],3)), "Unexpected stage timing")
+    }
+    interval(8,9,15..<18)
+    print("mode,cycle,peak_sample_MB,peak_minus_shown_MB,graphics_delta_MB,settled_minus_start_MB,heap_delta_MB,malloc_dirty_delta_MB,views_released")
+    for (n, start) in [0,4].enumerated() {
+        let peak = rows[start+1], shown = rows[start+2], settled = rows[start+4]
+        interval(start,start+2,3..<6)
+        interval(start+2,start+3,7..<10)
+        interval(start+3,start+4,13..<16)
+        func difference(_ a: Row, _ b: Row, _ col: Int) -> String {
+            format((number(a,col) - number(b,col)) / 1e6)
+        }
+        let summary = [mode,String(n+1),mb(peak,4),difference(peak,shown,4),difference(peak,shown,6),
+                       difference(settled,rows[0],4),difference(settled,rows[0],5),difference(settled,rows[0],13),
+                       String(shown[19])]
+        print(summary.joined(separator: ","))
+    }
+}
+
 check(CommandLine.arguments.count == 2, "Usage: Inspect diagnostic.csv")
 let data = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 let lines = data.split(whereSeparator: \.isNewline)
@@ -152,6 +201,9 @@ if lines[0].hasPrefix("phase,seconds,cpu_s,footprint,interrupts,") {
 } else if lines[0] == "cycle,stage,seconds,footprint,heap,graphics,purgeable,lifetime_peak,cpu_s,interrupts,show_ms,history_points,history_span_s,scrollers" {
     check(rows.allSatisfy { $0.count == 14 }, "Unexpected residency columns")
     residency(rows)
+} else if lines[0] == "mode,cycle,stage,seconds,footprint,heap,graphics,purgeable,peak,internal,compressed,blocks,allocated,malloc_dirty,untagged_dirty,other_dirty,popover,host,window,views,points,span_s" {
+    check(rows.allSatisfy { $0.count == 22 }, "Unexpected attribution columns")
+    attribution(rows)
 } else if lines[0].hasPrefix("cycle,content,animation,stage,") {
     check(rows.allSatisfy { $0.count == 13 }, "Unexpected presentation columns")
     presentation(rows)

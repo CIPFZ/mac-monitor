@@ -1,0 +1,3 @@
+mode,cycle,peak_sample_MB,peak_minus_shown_MB,graphics_delta_MB,settled_minus_start_MB,heap_delta_MB,malloc_dirty_delta_MB,views_released
+empty,1,74.384224,45.531136,44.892160,10.076208,5.357488,5.652480,1
+empty,2,60.867424,32.587776,31.948800,10.010672,5.574752,5.455872,1

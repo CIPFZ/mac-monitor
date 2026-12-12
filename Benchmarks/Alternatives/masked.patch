@@ -1,0 +1,29 @@
+--- a/Sources/Monitor/Views/Chart.swift
++++ b/Sources/Monitor/Views/Chart.swift
+@@ -37,0 +38,16 @@
++    private var cachedMask: CGImage?
++    private func mask(for height: CGFloat) -> CGImage? {
++        let length = Int((height * (window?.backingScaleFactor ?? 1)).rounded())
++        guard length > 0 else { return nil }
++        if let cachedMask, cachedMask.height == length { return cachedMask }
++        let ramp = (0..<length).map { index -> UInt8 in
++            let fraction = (Double(index) + 0.5) / Double(length)
++            return UInt8(((1 - (0.03 + fraction * 0.31)) * 255).rounded())
++        }
++        guard let provider = CGDataProvider(data: Data(ramp) as CFData) else { return nil }
++        cachedMask = CGImage(maskWidth: 1, height: length, bitsPerComponent: 8, bitsPerPixel: 8,
++                           bytesPerRow: 1, provider: provider, decode: nil, shouldInterpolate: false)
++
++        return cachedMask
++    }
++
+@@ -55,2 +71 @@
+-        if !paths.area.isEmpty, let gradient = NSGradient(starting: color.withAlphaComponent(0.34),
+-                                                         ending: color.withAlphaComponent(0.03)) {
++        if !paths.area.isEmpty, let mask = mask(for: bounds.height - 1) {
+@@ -60 +75,4 @@
+-            gradient.draw(from: .zero, to: CGPoint(x: 0, y: bounds.height - 1), options: [])
++            let rect = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 1)
++            context.clip(to: rect, mask: mask)
++            context.setFillColor(color.cgColor)
++            context.fill(rect)

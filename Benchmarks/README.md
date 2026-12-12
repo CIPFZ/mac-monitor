@@ -147,3 +147,53 @@ done
 用访达按旧、新、新、旧的顺序逐个启动两个 MonitorResidency.app。每次等进程自动退出，使用同级新生成的 residency-编号.csv。保持双卷面板 320 × 419 pt、屏幕唤醒，避免遮挡。探针保留系统动画，固定弹层避免失焦收起。启动 10 秒后记录起点，四轮开合各等待展开 3 秒和收起 7 秒。第一轮额外展开 20 秒测 CPU 与中断唤醒，最后一轮额外收起 12 秒观察回落。显示延迟取调用展开至收到 popoverDidShow 的时间。检查旧控制器和弹层的弱引用、未过期历史时间戳和末次历史跨度。scrollers 指根视图中 NSScrollView 的数量，与滑块是否可见无关。
 
 对每个文件执行 `.build/Inspect 路径/文件.csv`。仅采用完整、阶段顺序正确、每段等待超时不足 2 秒、计数器单调且历史通过检查的记录。CPU 与唤醒只计算第一轮展开的两个采样点之间的差值。各内存项有重叠，不可相加。更长的收起窗口继续用 --idle 核对。探针代码只编进临时包。
+
+## 0.9.4 首次展开内存分项
+
+同一份应用源码分别构建完整面板、同尺寸空弹层、只构建正文的独立进程。保持默认双卷环境、屏幕唤醒。三个包使用真实采样、模拟登录服务和隔离偏好。通过访达逐个启动，等待每个包写出完整记录并自动退出。没有窗口的 detached 包也会在内存中创建控制器和视图，并按相同节奏切换采样频率。
+
+```sh
+Benchmarks/build.sh --attribution panel
+Benchmarks/build.sh --attribution empty
+Benchmarks/build.sh --attribution detached
+xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Inspect.swift -o .build/Inspect
+for trace in Benchmarks/results/attribution-0.9.4/{panel,empty,detached}.csv; do
+    .build/Inspect "$trace"
+done
+Benchmarks/check-summary.sh
+```
+
+对新记录执行 `.build/Inspect 测试包同目录的具体CSV路径`。比较起点之后的两次开合。探针在展开调用返回后立即读一次，随后计划每隔 16 ms 读取 75 次。openingPeak 取物理内存最高的那个样本，后 11 列留空。peak 列是进程历史峰值。shown 是 75 次轮询结束后再等待 2 秒的样本，closed 与 settled 在关闭约 7 秒与 20 秒采集，末尾再等约 15 秒。未把预热阶段或高频轮询用于计算唤醒。输出时间从探针开始计时，不含应用启动前的等待。对照组使用相同采样、关闭和历史检查。
+
+malloc_dirty 将当前进程 VM 区域按系统 malloc 标签归类，累计 pages_dirtied × 系统页大小。它与在用堆、物理占用、图形分项有重叠。allocated 为分配器报告的总分配空间，不代表实际物理用量。探针不保存内存地址、内容、磁盘名或监控历史数值。窗口及内容控制器用弱引用，视图树用弱引用表。汇总器要求收起时已全部释放。
+
+### 本地分配调用栈
+
+在没有其他测试包运行时，从 macOS 终端执行 `Benchmarks/stacks.sh`。脚本使用 MallocStackLogging=lite，只为本次新建的测试子进程采集两次 malloc_history 调用树。启动约 9 秒、面板关闭约 20 秒后分别等待采集完成。只有日志目录中存在 complete 标记时，才比较 before.txt 与 settled.txt。采集开销会改变内存和耗时，不能直接与普通包比较。原始调用树仅留在被 Git 忽略的本地构建目录，切勿提交。若系统不允许检查测试进程，保留错误提示并停止，无需提升权限或关闭系统保护。
+
+分析完成的调用树时，用以下命令替换最后一行的目录参数。
+
+```sh
+xcrun swiftc -O -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/CurveStacks.swift -o .build/CurveStacks
+.build/CurveStacks .build/baseline.XXXXXX
+```
+
+CurveStacks 仅统计本机 malloc_history 2.0 调用树中 ColorSync 的特定特征。每个 MakeTRC 或 MakeInvertedTRC 节点必须匹配 3 个分配合计 816 KiB。按最近的已知上层函数归组，不重复计入子调用。若系统版本、显示配置或符号发生变化，未匹配到该特征不代表没有颜色转换开销。只归档汇总计数。
+
+### 渐变实验
+
+从本轮基线提取两份临时源码，分别使用直接绘制的 CGGradient 和缓存的灰度遮罩。以下操作只修改临时副本。对照包仍按上述方式逐个启动，脚本不会自动启动面板。
+
+```sh
+mkdir -p .build
+xcrun swiftc -O -parse-as-library -swift-version 6 -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Gradient.swift -o .build/Gradient
+for variant in cg masked; do
+    copy=$(mktemp -d "$PWD/.build/gradient.XXXXXX")
+    git archive a5e048c Sources | tar -x -C "$copy"
+    patch -d "$copy" -p1 < "Benchmarks/Alternatives/$variant.patch"
+    Benchmarks/build.sh --attribution panel "$copy/Sources"
+    .build/Gradient "$variant"
+done
+```
+
+Gradient.swift 单独在透明位图测试渐变填充，记录相对于原版的 8 位预乘 RGBA 差值，不包含图表线条、窗口材质或桌面合成。测试两种外观、两种系统色、两个色彩空间和两种缩放，结果依赖当前系统。

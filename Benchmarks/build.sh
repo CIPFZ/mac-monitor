@@ -8,13 +8,22 @@ if [[ ( "$mode" == --residency || "$mode" == --profile-vm || "$mode" == --idle |
     test -f "$source_dir/Monitor/App.swift"
 fi
 case "$mode" in
-    ""|--interaction|--idle|--latency|--stages|--preview-many) set -- ;;
+    ""|--stacks|--interaction|--idle|--latency|--stages|--preview-many) set -- ;;
+    --attribution)
+        probe="${2:-panel}"
+        source_dir="${3:-Sources}"
+        test -f "$source_dir/Monitor/App.swift"
+        case "$probe" in
+            panel|empty|detached) ;;
+            *) echo "Expected panel, empty or detached" >&2; exit 2 ;;
+        esac
+        set -- -D DETAILED_VM ;;
     --residency|--presentation|--redraw) set -- -D DETAILED_VM ;;
     --full-vm) set -- -D DETAILED_VM -D FULL_CHECK ;;
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--residency [Sources]|--full-vm|--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"
@@ -79,6 +88,20 @@ elif [[ "$mode" == --redraw ]]; then
     grep -q 'Redraw.shared.tick' "$store"
     grep -q 'Redraw.shared.begin' "$main"
     cat Benchmarks/ProcessSample.swift Benchmarks/Redraw.swift >> "$main"
+elif [[ "$mode" == --attribution || "$mode" == --stacks ]]; then
+    probe_class=Attribution
+    if [[ "$mode" == --stacks ]]; then probe_class=Stacks; fi
+    sed -i '' -e 's/MonitorStore(preview: preview)/MonitorStore(preview: preview, loginService: MockLoginService())/' \
+        -e 's/button.action = #selector(toggle)/button.action = nil/' \
+        -e '/^        store.start()$/a\
+        Task { do { try await ProbeTask.run(self) } catch { NSApp.terminate(nil) } }
+' "$main"
+    sed -i '' 's/Preferences(defaults: preview ? nil : .standard)/Preferences(defaults: nil)/' "$store"
+    sed -i '' "s/ProbeTask.run/$probe_class().run/" "$main"
+    grep -q "$probe_class().run" "$main"
+    grep -q 'MockLoginService()' "$main"
+    grep -q 'Preferences(defaults: nil)' "$store"
+    cat Benchmarks/ProcessSample.swift "Benchmarks/$probe_class.swift" >> "$main"
 elif [[ "$mode" == --residency ]]; then
     sed -i '' -e 's/MonitorStore(preview: preview)/MonitorStore(preview: preview, loginService: MockLoginService())/' \
         -e 's/button.action = #selector(toggle)/button.action = nil/' \
@@ -139,6 +162,8 @@ else
     cat Benchmarks/ProcessSample.swift Benchmarks/Baseline.swift >> "$main"
 fi
 name=MonitorBaseline
+if [[ "$mode" == --stacks ]]; then name=MonitorStacks; fi
+if [[ "$mode" == --attribution ]]; then name="MonitorAttribution$probe"; fi
 if [[ "$mode" == --residency ]]; then name=MonitorResidency; fi
 if [[ "$mode" == --full-vm ]]; then
     name=MonitorStability
@@ -167,6 +192,7 @@ plist="$app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "local.monitor.${name#Monitor}" "$plist"
 plutil -replace CFBundleName -string "$name" "$plist"
 plutil -replace CFBundleDisplayName -string "$name" "$plist"
+if [[ "$mode" == --attribution ]]; then plutil -insert ProbeMode -string "$probe" "$plist"; fi
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 echo "$app"

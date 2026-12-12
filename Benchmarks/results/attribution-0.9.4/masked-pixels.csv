@@ -1,0 +1,17 @@
+appearance,color,destination,scale,max_delta,mean_delta,alpha_max_delta
+NSAppearanceNameAqua,blue,sRGB,1,2,0.3084655728886498,1
+NSAppearanceNameAqua,blue,sRGB,2,2,0.2714875268961807,1
+NSAppearanceNameAqua,blue,displayP3,1,2,0.4805843195266272,1
+NSAppearanceNameAqua,blue,displayP3,2,2,0.4565836807423346,1
+NSAppearanceNameAqua,cyan,sRGB,1,2,0.36609064012910164,1
+NSAppearanceNameAqua,cyan,sRGB,2,2,0.33945501613770845,1
+NSAppearanceNameAqua,cyan,displayP3,1,2,0.5039671866594944,1
+NSAppearanceNameAqua,cyan,displayP3,2,2,0.46777501344809036,1
+NSAppearanceNameDarkAqua,blue,sRGB,1,2,0.31527366863905326,1
+NSAppearanceNameDarkAqua,blue,sRGB,2,2,0.2761481307154384,1
+NSAppearanceNameDarkAqua,blue,displayP3,1,2,0.5101028778913395,1
+NSAppearanceNameDarkAqua,blue,displayP3,2,2,0.47477222296933835,1
+NSAppearanceNameDarkAqua,cyan,sRGB,1,2,0.5584151425497579,1
+NSAppearanceNameDarkAqua,cyan,sRGB,2,2,0.5198947686928456,1
+NSAppearanceNameDarkAqua,cyan,displayP3,1,2,0.5130278375470683,1
+NSAppearanceNameDarkAqua,cyan,displayP3,2,2,0.47926052313071543,1

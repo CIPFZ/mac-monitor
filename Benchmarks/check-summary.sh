@@ -81,6 +81,41 @@ for file in "$folder"/excluded/*.csv; do
 done
 echo "4 residency traces, 6 negative cases and 2 excluded traces passed."
 
+folder=Benchmarks/results/attribution-0.9.4
+for mode in panel empty detached cg masked idle; do
+    "$dir/Inspect" "$folder/$mode.csv" > "$dir/result"
+    diff -u "$folder/$mode-summary.csv" "$dir/result"
+done
+for edit in '$3=="closed" {$19=1}' '$3=="settled" {$20=3}' '$3=="later" {$22=1}' \
+            '$3=="openingPeak" {$12=100}' 'NR==5 {$4+=12}' 'NR==4 {$1="empty"}' \
+            '$3=="shown" {$19=0}' 'NR==7 {next}'; do
+    awk -F, "BEGIN {OFS=\",\"} $edit {print}" "$folder/panel.csv" > "$dir/invalid"
+    if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
+        echo "Invalid attribution run accepted: $edit" >&2
+        exit 1
+    fi
+done
+echo "5 attribution traces, 1 idle trace and 8 negative cases passed."
+
+xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/CurveStacks.swift -o "$dir/CurveStacks"
+touch "$dir/complete"
+cat > "$dir/before.txt" <<'TREE'
+malloc_history Report Version:  2.0
+Identifier:      local.monitor.Stacks
+Call graph:
+    3 (816K) << TOTAL >>
+      3 (816K) img_image  (in CoreGraphics)
+      + 3 (816K) CMMParaCurveTag::MakeTRC(...)  (in ColorSync)
+      +   3 (816K) CMMBase::NewInternal(...)  (in ColorSync)
+Binary Images:
+TREE
+sed -e 's/img_image/ripc_DrawShading/' -e 's/MakeTRC/MakeInvertedTRC/' "$dir/before.txt" > "$dir/settled.txt"
+"$dir/CurveStacks" "$dir" > "$dir/groups"
+grep -qx 'image,1,0,-816' "$dir/groups"
+grep -qx 'shading,0,1,816' "$dir/groups"
+awk -F, 'NR>1 {total += $2+$3} END {exit (total != 2)}' "$dir/groups"
+echo "Synthetic ColorSync grouping passed."
+
 file=Benchmarks/results/stability-0.9.2
 "$dir/Summarize" "$file.csv" > "$dir/result"
 diff -u "$file-summary.csv" "$dir/result"
