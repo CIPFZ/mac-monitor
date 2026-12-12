@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.xcuserstate
+
+# Design generation drafts. Approved references live under docs/images.
+/generated_images/

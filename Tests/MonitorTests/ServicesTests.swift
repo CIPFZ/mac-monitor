@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+@testable import Monitor
+
+@MainActor @Test func loginStateTransitions() async {
+    let mock = MockLoginService()
+    let model = LoginModel(mock)
+    model.reload()
+    #expect(model.status == .disabled)
+    await model.apply(true)
+    #expect(model.status == .pending)
+    await model.apply(false)
+    #expect(model.status == .disabled)
+    await model.apply(true)
+    model.openSettings()
+    #expect(model.status == .enabled)
+    mock.status = .disabled
+    model.reload()
+    #expect(model.status == .disabled)
+    mock.fail = true
+    await model.apply(true)
+    #expect(model.failed && !model.busy)
+    #expect(model.status == .disabled)
+    mock.status = .unavailable
+    await model.apply(true)
+    #expect(model.status == .unavailable)
+}
+
+@MainActor @Test func preferencesRoundTrip() throws {
+    let suite = "MonitorTests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = Preferences(defaults: defaults)
+    func volume(_ id: String) -> Volume {
+        Volume(id: id, path: "/Volumes/test", name: "test", capacity: 100, available: 60)
+    }
+    #expect(prefs.interval == 1)
+    #expect(prefs.theme == .system)
+    prefs.show(volume("uuid:A"), false)
+    prefs.show(volume("mount:1"), false)
+    #expect(!prefs.shows(volume("mount:1")))
+    prefs.discardUnmounted([])
+    #expect(prefs.shows(volume("mount:1")))
+    prefs.interval = 5
+    prefs.theme = .dark
+    let next = Preferences(defaults: defaults)
+    #expect(!next.shows(volume("uuid:A")))
+    #expect(next.shows(volume("uuid:B")))
+    #expect(next.interval == 5 && next.theme == .dark)
+}
+
+@MainActor @Test func previewDoesNotUseLiveMetrics() {
+    let model = MonitorStore(preview: true)
+    model.start()
+    #expect(model.history.current == 0.12)
+    #expect(model.visibleVolumes.count == 2)
+    for volume in model.volumes { model.preferences.show(volume, false) }
+    #expect(model.visibleVolumes.isEmpty)
+    model.stop()
+}
+
+@MainActor @Test func loginReloadNeverWritesToSystem() async {
+    final class Spy: LoginService {
+        var status = LoginStatus.enabled
+        var changes: [Bool] = []
+        var settingsOpened = false
+        func setEnabled(_ enabled: Bool) async throws { changes.append(enabled) }
+        func openSettings() { settingsOpened = true }
+    }
+    let service = Spy()
+    let store = MonitorStore(preview: true, loginService: service)
+    store.start()
+    store.login.reload()
+    #expect(store.login.status == .enabled)
+    for status in [LoginStatus.pending, .disabled, .unavailable] {
+        service.status = status
+        store.login.reload()
+        #expect(store.login.status == status)
+    }
+    store.login.openSettings()
+    #expect(service.settingsOpened)
+    #expect(store.login.status == .unavailable)
+    await store.login.apply(true)
+    store.stop()
+    #expect(service.changes.isEmpty)
+    service.status = .disabled
+    store.login.reload()
+    await store.login.apply(true)
+    #expect(service.changes == [true])
+    #expect(store.login.status == .disabled)
+}
+
+@Test func exclusiveInstanceUntilRelease() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("instance.lock")
+    do {
+        let first = try #require(try InstanceLock(at: path))
+        let second = try withExtendedLifetime(first) { try InstanceLock(at: path) }
+        #expect(second == nil)
+    }
+    _ = try #require(try InstanceLock(at: path))
+}
