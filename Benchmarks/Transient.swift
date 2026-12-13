@@ -8,6 +8,20 @@ private enum Transient {
         let file = Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent("transient-\(UUID().uuidString).csv")
         var log = "scenario,passed\n"
+        // Record only focus changes, never mouse events or other app names.
+        let focusFile = file.deletingPathExtension().appendingPathExtension("focus.csv")
+        let started = ProcessInfo.processInfo.systemUptime
+        var focus = "seconds,active,key,finder_front,shown\n"
+        var previous = ""
+        func traceFocus() throws {
+            let key = app.panelHost?.view.window?.isKeyWindow == true
+            let finder = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
+            let state = "\(NSApp.isActive),\(key),\(finder),\(app.panel.isShown)"
+            guard state != previous else { return }
+            previous = state
+            focus += "\(ProcessInfo.processInfo.systemUptime - started),\(state)\n"
+            try focus.write(to: focusFile, atomically: true, encoding: .utf8)
+        }
         func record(_ name: String, _ passed: Bool) throws {
             log += "\(name),\(passed)\n"
             try log.write(to: file, atomically: true, encoding: .utf8)
@@ -18,6 +32,7 @@ private enum Transient {
             app.panel.behavior == .transient && app.panel.isShown &&
             app.panelHost?.view.window?.occlusionState.contains(.visible) == true
         }
+        try traceFocus()
         NSApp.activate()
         try await settle()
         let history = app.store.history.points.map(\.time)
@@ -27,12 +42,15 @@ private enum Transient {
         let released = { [weak host = app.panelHost, weak popover = app.panel] in
             host == nil && popover == nil
         }
+        try traceFocus()
         try record("ready", visible() && app.panel.contentSize == NSSize(width: 320, height: 419))
         let deadline = ContinuousClock.now + .seconds(45)
         while app.panel.isShown && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(200))
+            try traceFocus()
         }
         try await settle()
+        try traceFocus()
         try record("dismissed", !app.panel.isShown && app.panelHost == nil)
         try record("released", released())
         icon.performClick(nil)

@@ -63,12 +63,17 @@ elif [[ "$mode" == --preview-many ]]; then
     grep -q 'for i in 3...16' "$store"
 elif [[ "$mode" == --idle ]]; then
     sed -i '' -e 's/MonitorStore(preview: preview)/MonitorStore(preview: preview, loginService: MockLoginService())/' \
+        -e 's/button.action = #selector(toggle)/button.action = nil/' \
+        -e 's/button.toolTip = store.preview .*/button.toolTip = "监视器 · 自动测试中"/' \
         -e '/^        store.start()$/i\
         Idle.shared.begin(self)
 ' "$main"
-    sed -i '' '/self?.accept(ticks, sample)/a\
+    sed -i '' -e 's/Preferences(defaults: preview ? nil : .standard)/Preferences(defaults: nil)/' \
+        -e '/self?.accept(ticks, sample)/a\
                 Idle.shared.tick()
 ' "$store"
+    grep -q 'button.action = nil' "$main"
+    grep -q 'Preferences(defaults: nil)' "$store"
     grep -q 'Idle.shared.begin' "$main"
     grep -q 'MockLoginService()' "$main"
     grep -q 'Idle.shared.tick' "$store"

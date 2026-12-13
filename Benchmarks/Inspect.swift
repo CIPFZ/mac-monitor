@@ -79,6 +79,7 @@ func idle(_ rows: [Row]) {
     let phases = ["before", "once", "repeated", "later"]
     let order = rows.reduce(into: [String]()) { if $0.last != String($1[0]) { $0.append(String($1[0])) } }
     check(order == phases, "Unexpected idle phase order")
+    check(number(rows[0],1) >= 9, "Incomplete idle warmup")
     for (a,b) in zip(rows,rows.dropFirst()) {
         check(number(b,1) > number(a,1) && number(b,2) >= number(a,2) &&
               number(b,4) >= number(a,4) && number(b,5) >= number(a,5), "Clock or counter reset")
@@ -90,11 +91,17 @@ func idle(_ rows: [Row]) {
         let cycles = [0,1,6,6][index]
         func delta(_ i: Int) -> Double { number(last,i) - number(first,i) }
         let seconds = delta(1)
-        check(seconds >= 60 && seconds < 64 && number(last,8) >= 56, "Incomplete idle window")
+        check(seconds >= 60 && seconds < 64, "Incomplete idle window")
         var area = 0.0
         for row in section {
-            check(number(row,9) == Double(cycles) && number(row,7) > 0 && number(row,8) <= 60 &&
-                  number(row,3) > 0 && number(row,10) <= 1, "Invalid idle sample")
+            check(number(row,9) == Double(cycles) && number(row,3) > 0 &&
+                  (row[10] == "0" || row[10] == "1"), "Invalid idle sample")
+            // Idle.tick rejects gaps >= 4 s. After warmup, even the oldest
+            // retained point must be within one such gap of the 60 s cutoff.
+            let points = number(row,7), span = number(row,8)
+            check(points >= 1 && points.rounded() == points && span <= 60 &&
+                  span <= 4 * (points - 1) && (number(row,1) < 64 || span >= 56),
+                  "Incomplete idle history")
         }
         for (a,b) in zip(section,section.dropFirst()) {
             let dt = number(b,1) - number(a,1)
@@ -195,7 +202,7 @@ let data = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 let lines = data.split(whereSeparator: \.isNewline)
 check(lines.count >= 3 && lines.last == "# complete", "Incomplete measurement")
 let rows = lines.dropFirst().dropLast().map { $0.split(separator: ",", omittingEmptySubsequences: false) }
-if lines[0].hasPrefix("phase,seconds,cpu_s,footprint,interrupts,") {
+if lines[0] == "phase,seconds,cpu_s,footprint,interrupts,package_idle,threads,points,span_s,cycles,prior_popover_alive" {
     check(rows.allSatisfy { $0.count == 11 }, "Unexpected idle columns")
     idle(rows)
 } else if lines[0] == "cycle,stage,seconds,footprint,heap,graphics,purgeable,lifetime_peak,cpu_s,interrupts,show_ms,history_points,history_span_s,scrollers" {

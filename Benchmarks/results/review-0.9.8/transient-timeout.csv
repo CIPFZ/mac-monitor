@@ -1,0 +1,4 @@
+scenario,passed
+startup_closed,true
+ready,true
+dismissed,false

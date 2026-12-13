@@ -49,14 +49,16 @@ for version in 0.7.1 0.8.1 0.9.2 0.9.2-repeat 0.9.3; do
     "$dir/Inspect" "$file.csv" > "$dir/result"
     diff -u "$file-summary.csv" "$dir/result"
 done
-for edit in 'NR==4 {$2=100}' '$1=="later" {$9=2}' '$1=="repeated" {$10=5}'; do
+for edit in 'NR==4 {$2=100}' '$1=="later" {$9=2}' '$1=="repeated" {$10=5}' \
+            'NR==1 {$9="wrong"}' 'NR>1 && !/^#/ {$2-=5}' 'NR==30 {$9=2}' \
+            'NR==30 {$8=1}' 'NR==30 {$11=0.5}'; do
     awk -F, "BEGIN {OFS=\",\"} $edit {print}" "$file.csv" > "$dir/invalid"
     if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
         echo "Invalid idle run accepted" >&2
         exit 1
     fi
 done
-echo "5 idle summaries and 3 negative cases passed."
+echo "5 idle summaries and 8 negative cases passed."
 
 folder=Benchmarks/results/memory-0.9.3
 for file in "$folder"/{before,after}-{1,2}.csv; do
@@ -162,3 +164,14 @@ done
 diff -u Benchmarks/results/interaction-0.9.5.csv "$folder/interaction.csv"
 diff -u Benchmarks/results/devices-0.9.6.csv "$folder/devices.csv"
 echo "0.9.7 resource summaries, interaction and device records matched. External click remains separate."
+
+folder=Benchmarks/results/review-0.9.8
+for kind in idle residency; do
+    "$dir/Inspect" "$folder/$kind.csv" > "$dir/result"
+    diff -u "$folder/$kind-summary.csv" "$dir/result"
+done
+# Older versions intentionally reused a popover. Check every closed sample
+# for this version, not just the last flag printed in each phase summary.
+awk -F, 'NR>1 && !/^#/ && $11!=0 {exit 1}' "$folder/idle.csv"
+diff -u Benchmarks/results/release-0.9.7/interaction.csv "$folder/interaction.csv"
+echo "0.9.8 resource summaries, popover release and interaction checks passed."
