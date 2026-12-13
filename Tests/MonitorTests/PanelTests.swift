@@ -166,17 +166,38 @@ import Testing
         general.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSButton }
             .filter { !($0 is NSPopUpButton) }
     }
+    func checkActions(_ titles: [String]) async throws {
+        // Observation updates the controls on the next main-actor turn.
+        for _ in 0..<50 {
+            if buttons().map(\.title) == titles { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let actions = buttons()
+        #expect(actions.map(\.title) == titles)
+        for action in actions {
+            // Depending on AppKit, the button or its cell exposes the action.
+            let element: NSAccessibilityProtocol = action.isAccessibilityElement()
+                ? action : try #require(action.cell)
+            #expect(element.isAccessibilityElement())
+            #expect(element.accessibilityRole() == .button)
+            #expect(element.accessibilityTitle() == action.title)
+            #expect(action.isEnabled && !action.isHiddenOrHasHiddenAncestor)
+            let container = try #require(action.superview)
+            #expect(container.bounds.contains(action.frame))
+            #expect(!actions.contains { $0 !== action && action.frame.intersects($0.frame) })
+        }
+    }
     #expect(login.isHidden && !login.isEnabled)
     #expect(service.status == .notFound)
-    #expect(buttons().map(\.title) == ["尝试开启", "打开登录项设置…", "重新读取"])
+    try await checkActions(["尝试开启", "打开登录项设置…", "重新读取"])
     let enable = try #require(buttons().first)
     enable.performClick(nil)
-    for _ in 0..<50 {
-        if buttons().contains(where: { $0.title == "取消注册" }) { break }
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    try await checkActions(["取消注册", "打开登录项设置…"])
     #expect(store.login.status == .pending && !store.login.failed)
-    #expect(buttons().map(\.title) == ["取消注册", "打开登录项设置…"])
+    service.fail = true
+    await store.login.apply(false)
+    try await checkActions(["取消注册", "打开登录项设置…", "重新读取"])
+    #expect(store.login.status == .pending && store.login.failed)
 }
 
 @Test func plotKeepsGapsAndIsolatedPoints() {

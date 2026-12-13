@@ -14,9 +14,17 @@ private enum Interaction {
         let file = Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent("interaction-\(UUID().uuidString).csv")
         var log = "scenario,passed\n"
+        var failures = "scenario,active,panel_shown,panel_key,activity_failure,settings_visible,settings_key\n"
         func record(_ name: String, _ passed: Bool) throws {
             log += "\(name),\(passed)\n"
             try log.write(to: file, atomically: true, encoding: .utf8)
+            if !passed {
+                let panelKey = app.panelHost?.viewIfLoaded?.window?.isKeyWindow == true
+                let settings = app.settingsWindow
+                failures += "\(name),\(NSApp.isActive),\(app.panel.isShown),\(panelKey)," +
+                    "\(app.store.activityFailure),\(settings?.isVisible == true),\(settings?.isKeyWindow == true)\n"
+                try failures.write(to: file.appendingPathExtension("failures"), atomically: true, encoding: .utf8)
+            }
         }
         func settle() async throws { try await Task.sleep(for: .milliseconds(1150)) }
         func checkThemes(_ view: NSView, _ scenario: String) async throws {

@@ -8,7 +8,7 @@ if [[ ( "$mode" == --residency || "$mode" == --profile-vm || "$mode" == --idle |
     test -f "$source_dir/Monitor/App.swift"
 fi
 case "$mode" in
-    ""|--stacks|--interaction|--transient|--idle|--latency|--preview-many) set -- ;;
+    ""|--stacks|--interaction|--transient|--lifecycle|--idle|--latency|--preview-many) set -- ;;
     --attribution)
         probe="${2:-panel}"
         source_dir="${3:-Sources}"
@@ -23,7 +23,7 @@ case "$mode" in
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--presentation|--redraw [Sources]|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--lifecycle|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--presentation|--redraw [Sources]|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"
@@ -76,6 +76,30 @@ elif [[ "$mode" == --preview-many ]]; then
     }' "$store"
     grep -q 'AppDelegate(preview: true)' "$main"
     grep -q 'for i in 3...16' "$store"
+elif [[ "$mode" == --lifecycle ]]; then
+    sed -i '' -e '/^        store.start()$/i\
+        Lifecycle.begin(store)
+' -e '/store.refreshVolumes(unmountedPath:/a\
+        Lifecycle.record(note.name.rawValue, store)
+' -e '/func sleeping(/s/store.stop()/store.stop(); Lifecycle.record("sleep", store)/' \
+        -e '/func waking(/s/store.start()/store.start(); Lifecycle.record("wake", store)/' "$main"
+    sed -i '' -e '/sampling = Task {/a\
+            Lifecycle.samplers += 1\
+            defer { Lifecycle.samplers -= 1 }
+' -e '/diskLoop = Task {/a\
+            Lifecycle.timers += 1\
+            defer { Lifecycle.timers -= 1 }
+' -e '/diskRefresh = Task {/a\
+            Lifecycle.reads += 1\
+            defer { Lifecycle.reads -= 1 }
+' -e '/^        memory = result$/a\
+        Lifecycle.record("sample", self)
+' -e '/^    func acceptVolumes(/a\
+        defer { Lifecycle.record("volumes", self) }
+' "$store"
+    test "$(grep -c 'Lifecycle\.' "$main")" -eq 4
+    test "$(grep -c 'Lifecycle\.' "$store")" -eq 8
+    cat Benchmarks/Lifecycle.swift >> "$main"
 elif [[ "$mode" == --idle ]]; then
     sed -i '' -e '/^        store.start()$/i\
         Idle.shared.begin(self)
@@ -161,6 +185,7 @@ else
     cat Benchmarks/ProcessSample.swift Benchmarks/Baseline.swift >> "$main"
 fi
 name=MonitorBaseline
+if [[ "$mode" == --lifecycle ]]; then name=MonitorLifecycle; fi
 if [[ "$mode" == --stacks ]]; then name=MonitorStacks; fi
 if [[ "$mode" == --attribution ]]; then name="MonitorAttribution$probe"; fi
 if [[ "$mode" == --residency ]]; then name=MonitorResidency; fi
