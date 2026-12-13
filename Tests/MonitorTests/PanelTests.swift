@@ -429,6 +429,20 @@ import Testing
     }
 }
 
+@MainActor @Test func footerExposesAccessibleActionsInOrder() throws {
+    for height: CGFloat in [270, 610] {
+        let host = panel(MonitorStore(preview: true), height: height)
+        let footer = try #require(host.view.subviews.last)
+        // AppKit can expose a button's cell instead of its enclosing view.
+        let labels = (footer.accessibilityChildren() ?? []).compactMap { child -> String? in
+            guard let item = child as? any NSAccessibilityProtocol,
+                  item.accessibilityRole() == .button else { return nil }
+            return item.accessibilityLabel() ?? item.accessibilityTitle() ?? ""
+        }
+        #expect(labels == ["打开活动监视器", "设置", "更多"])
+    }
+}
+
 @MainActor @Test func accessibleReadingsPairNamesAndValues() throws {
     let store = MonitorStore(preview: true)
     let host = panel(store)
