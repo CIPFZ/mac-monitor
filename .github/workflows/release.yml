@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           Scripts/package.sh
           cmp Resources/Info.plist dist/Monitor.app/Contents/Info.plist
-          lipo -verify_arch arm64 dist/Monitor.app/Contents/MacOS/Monitor
+          lipo dist/Monitor.app/Contents/MacOS/Monitor -verify_arch arm64
           cd dist
           zip="Monitor-$GITHUB_REF_NAME-macOS-arm64.zip"
           mv Monitor-macOS.zip "$zip"
