@@ -29,6 +29,7 @@ settings_dark,true
 settings_light,true
 minimized,true
 restore_same_settings,true
+restored_settings_key,true
 command_w,true
 close_settings,true
 clear_failure,true

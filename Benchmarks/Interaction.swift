@@ -110,6 +110,8 @@ private enum Interaction {
         app.showSettings()
         try await settle()
         try record("restore_same_settings", first === app.settingsWindow && first?.isMiniaturized == false && first?.isVisible == true)
+        // The panel can be visible without being the target of Command-W.
+        try record("restored_settings_key", first?.isKeyWindow == true && NSApp.keyWindow === first)
         if let first {
             try key(first, 13, "w", modifiers: .command)
         }
