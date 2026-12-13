@@ -12,8 +12,8 @@
 
 ## 验证与交付
 
-1. 修改应用代码后运行 `Scripts/swiftpm.sh test`。在 [回归与测量](Benchmarks/README.md) 中选择与本次修改相关的检查，避免多个桌面探针同时运行。
+1. 修改应用代码后运行 `Scripts/swiftpm.sh test`。按改动选择[回归与测量](Benchmarks/README.md)中的检查，桌面探针一次只运行一个。发布前按[验收清单](docs/RELEASE.md#发布前检查)复核。
 2. 修改打包流程时运行 `Benchmarks/check-package.sh` 和 `Scripts/package.sh`。修改基准工具时运行 `Benchmarks/check-summary.sh`，重新构建受影响的测试包。探针只修改临时源码副本。
-3. 行为变化同步到 [交互](docs/UI.md)、[架构](docs/ARCHITECTURE.md) 或 [指标](docs/METRICS.md) 中对应的一处。维护 [发布验收](docs/RELEASE.md) 的未验证项。避免逐版本堆叠过程报告。
+3. 行为变化同步到[交互](docs/UI.md)、[架构](docs/ARCHITECTURE.md)或[指标](docs/METRICS.md)中对应的一处。发布验收保留当前结论、验证范围和[待实测项目](docs/RELEASE.md#待实测项目)，不逐版本堆叠过程报告。
 4. 测试包与原始测量留在 `.build/`，发布产物留在 `dist/`。只将脱敏、可复用且有校验用途的样本放入 `Benchmarks/Fixtures/`。不提交运行日志、调用栈、临时构建包或设计草稿。
 5. 提交前核对 `git status --short`、`git diff --check` 和文档链接。交付时区分自动化、模拟、真实设备实测及尚未验证的项目。测量需注明环境、窗口长度、单位和数据来源。

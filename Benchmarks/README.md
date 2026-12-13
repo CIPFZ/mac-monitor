@@ -87,6 +87,6 @@ xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Summarize.s
 
 ## 固定样本
 
-[Fixtures](Fixtures/) 只保留校验所需的输入和预期输出。profile 和 profile-vm 分别覆盖 12 列与 22 列格式。stability 覆盖完整长测与逐分钟分析。其余文件覆盖各类专项测量和交互检查。测量样本来自整理前的 Git 提交 `e08dafe`，其中 idle 和 residency 来自 0.9.8 复测。interaction 是 0.9.9 的窗口检查预期。样本用于校验分析工具，当前版本的性能需另行实测。
+[Fixtures](Fixtures/) 保存分析工具的输入与预期输出。profile 和 profile-vm 分别覆盖 12 列与 22 列格式，stability 覆盖完整长测与逐分钟分析，interaction 定义桌面交互预期。两小时测试的校验数据由 `check-summary.sh` 合成。当前性能数据见[实测基线](../docs/METRICS.md#应用自身的资源基线)。
 
 新测量默认留在 `.build/`。仅在增加回归场景或调整格式时更新必要样本，使用相对时间，移除可识别信息并核对转换前后的汇总。不要提交原始日志、分配调用树或用户的资源历史。
