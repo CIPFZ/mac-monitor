@@ -153,3 +153,12 @@ for edit in 'NR==8 {next}' 'NR==29 {next}' '$1=="open" && $2==702 {next}' \
     fi
 done
 echo "30 synthetic minute windows and 7 negative cases passed."
+
+folder=Benchmarks/results/release-0.9.7
+for kind in baseline idle residency; do
+    "$dir/Inspect" "$folder/$kind.csv" > "$dir/result"
+    diff -u "$folder/$kind-summary.csv" "$dir/result"
+done
+diff -u Benchmarks/results/interaction-0.9.5.csv "$folder/interaction.csv"
+diff -u Benchmarks/results/devices-0.9.6.csv "$folder/devices.csv"
+echo "0.9.7 resource summaries, interaction and device records matched. External click remains separate."

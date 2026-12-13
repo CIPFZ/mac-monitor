@@ -8,7 +8,7 @@ if [[ ( "$mode" == --residency || "$mode" == --profile-vm || "$mode" == --idle |
     test -f "$source_dir/Monitor/App.swift"
 fi
 case "$mode" in
-    ""|--stacks|--interaction|--idle|--latency|--stages|--preview-many) set -- ;;
+    ""|--stacks|--interaction|--transient|--idle|--latency|--stages|--preview-many) set -- ;;
     --attribution)
         probe="${2:-panel}"
         source_dir="${3:-Sources}"
@@ -23,7 +23,7 @@ case "$mode" in
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--stages|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"
@@ -42,6 +42,14 @@ if [[ "$mode" == --interaction ]]; then
     grep -q 'guard let url = Optional<URL>.none' "$main"
     grep -q 'try await Interaction.run' "$main"
     cat Benchmarks/Interaction.swift >> "$main"
+elif [[ "$mode" == --transient ]]; then
+    sed -i '' -e 's/AppDelegate(preview: args.contains("--preview"))/AppDelegate(preview: true)/' \
+        -e '/^        store.start()$/a\
+        Task { do { try await Transient.run(self) } catch { NSApp.terminate(nil) } }
+' "$main"
+    grep -q 'AppDelegate(preview: true)' "$main"
+    grep -q 'try await Transient.run' "$main"
+    cat Benchmarks/Transient.swift >> "$main"
 elif [[ "$mode" == --preview-many ]]; then
     sed -i '' -e 's/AppDelegate(preview: args.contains("--preview"))/AppDelegate(preview: true)/' \
         -e 's/if CommandLine.arguments.contains("--show-panel") { showPanel() }/showPanel()/' "$main"
@@ -176,6 +184,7 @@ if [[ "$mode" == --full-vm ]]; then
     grep -q 'Preferences(defaults: nil)' "$store"
 fi
 if [[ "$mode" == --interaction ]]; then name=MonitorInteraction; fi
+if [[ "$mode" == --transient ]]; then name=MonitorTransient; fi
 if [[ "$mode" == --idle ]]; then name=MonitorIdle; fi
 if [[ "$mode" == --redraw ]]; then name=MonitorRepaint; fi
 if [[ "$mode" == --presentation ]]; then name=MonitorPresentation; fi

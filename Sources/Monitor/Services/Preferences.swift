@@ -31,7 +31,9 @@ final class Preferences {
         let stored = defaults?.integer(forKey: "interval") ?? 1
         interval = Self.intervals.contains(stored) ? stored : 1
         theme = Theme(rawValue: defaults?.string(forKey: "theme") ?? "") ?? .system
-        hidden = Set(defaults?.stringArray(forKey: "hiddenVolumes") ?? [])
+        // Session mount IDs can be reused for a different disk after relaunch.
+        let saved = defaults?.stringArray(forKey: "hiddenVolumes") ?? []
+        hidden = Set(saved.filter { $0.hasPrefix("uuid:") })
     }
 
     func shows(_ volume: Volume) -> Bool { !hidden.contains(volume.id) }

@@ -1,0 +1,2 @@
+before_MB,open_MB,steady_MB,settled_MB,settled_heap_MB,peak_MB,cold_ms,warm_ms,cpu_pct,interrupts_per_s,scrollers
+14.844744,35.144592,31.835024,30.376848,21.546304,80.511888,592.186625,563.227292,0.265615,2.768944,0

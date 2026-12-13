@@ -122,3 +122,57 @@ import Testing
     #expect(store.visibleVolumes == [replacement, temporary])
     #expect(!store.preferences.shows(renamed))
 }
+
+@MainActor @Test func restoreIgnoresStaleMountsAndInvalidPreferences() throws {
+    let suite = "MonitorTests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let session = Volume(id: "mount:7:/Volumes/Backup", path: "/Volumes/Backup",
+                         name: "Backup", capacity: 100, available: 20)
+    let known = Volume(id: "uuid:stable", path: "/Volumes/Renamed",
+                       name: "Renamed", capacity: 100, available: 20)
+    defaults.set(-1, forKey: "interval")
+    defaults.set("unknown", forKey: "theme")
+    defaults.set([known.id, session.id], forKey: "hiddenVolumes")
+    let restored = Preferences(defaults: defaults)
+    #expect(restored.interval == 1)
+    #expect(restored.theme == .system)
+    #expect(restored.shows(session))
+    #expect(!restored.shows(known))
+    restored.show(session, false)
+    #expect(!restored.shows(session))
+    #expect(Preferences(defaults: defaults).shows(session))
+}
+
+@MainActor @Test func loginFailureReadsBackSystemStatusAndAllowsRetry() async {
+    final class Service: LoginService {
+        var status: LoginStatus = .disabled
+        var changes: [Bool] = []
+        func setEnabled(_ enabled: Bool) async throws {
+            changes.append(enabled)
+            if changes.count == 1 {
+                status = .unavailable
+                throw CocoaError(.featureUnsupported)
+            }
+            status = enabled ? .pending : .disabled
+        }
+        func openSettings() {}
+    }
+    let service = Service()
+    let model = LoginModel(service)
+    await model.apply(true)
+    #expect(model.failed && !model.busy)
+    #expect(model.status == .unavailable)
+    await model.apply(true)
+    #expect(service.changes == [true])
+    service.status = .disabled
+    model.reload()
+    #expect(!model.failed)
+    await model.apply(true)
+    #expect(model.status == .pending)
+    await model.apply(true)
+    #expect(service.changes == [true, true])
+    await model.apply(false)
+    #expect(model.status == .disabled)
+    #expect(service.changes == [true, true, false])
+}
