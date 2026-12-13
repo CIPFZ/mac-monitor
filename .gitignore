@@ -1,8 +1,10 @@
-.build/
-.swiftpm/
-dist/
+# Local builds, measurements and release packages
+/.build/
+/.swiftpm/
+/dist/
+/Benchmarks/results/
+
+# Local design drafts and macOS metadata
+/generated_images/
 .DS_Store
 *.xcuserstate
-
-# Design generation drafts. Approved references live under docs/images.
-/generated_images/

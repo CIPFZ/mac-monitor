@@ -280,7 +280,7 @@ import Testing
     #expect(scroll.contentView.bounds.minY == offset)
     let amount = try #require(storage.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "1.0 GB 可用" })
     #expect(amount.accessibilityLabel() == "workspace")
-    #expect(amount.accessibilityValue() as? String == "1.0 GB 可用")
+    #expect(amount.accessibilityValue() == "1.0 GB 可用")
     #expect(name.frame.maxX < amount.frame.minX)
 }
 
@@ -396,7 +396,7 @@ import Testing
         #expect(matches.count == 1)
         let reading = try #require(matches.first)
         #expect(reading.accessibilityRole() == .staticText)
-        #expect(reading.accessibilityValue() as? String == value)
+        #expect(reading.accessibilityValue() == value)
     }
     for text in ["CPU", "最近 60 秒", "内存", "Macintosh HD", "workspace"] {
         let title = try #require(all.first { $0.stringValue == text })

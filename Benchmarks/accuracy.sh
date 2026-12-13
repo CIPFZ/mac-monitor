@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/accuracy.XXXXXX")"
+trap 'rm -rf "$dir"' EXIT
 case "${1:-}" in
     --desktop) set -- -D DESKTOP_PROBE ;;
     "") set -- ;;
@@ -11,7 +12,8 @@ esac
 xcrun swiftc "$@" -O -swift-version 6 -parse-as-library -module-cache-path "$PWD/.build/ModuleCache" \
     -target "$(uname -m)-apple-macos14.0" Sources/Monitor/Metrics/*.swift Benchmarks/Accuracy.swift -o "$dir/Monitor"
 if [[ $# == 0 ]]; then
-    exec "$dir/Monitor"
+    "$dir/Monitor"
+    exit 0
 fi
 app="$dir/MonitorAccuracy.app"
 mkdir -p "$app/Contents/MacOS"
@@ -23,4 +25,5 @@ plutil -replace CFBundleName -string MonitorAccuracy "$plist"
 plutil -replace CFBundleDisplayName -string MonitorAccuracy "$plist"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
+trap - EXIT
 echo "$app"

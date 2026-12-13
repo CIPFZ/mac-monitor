@@ -111,10 +111,9 @@ func minutes(_ phase: [Sample]) {
     }
 }
 
-let legacy = CommandLine.arguments.last == "--legacy-0.6.3"
 let byMinute = CommandLine.arguments.last == "--minutes"
-check(CommandLine.arguments.count == (legacy || byMinute ? 3 : 2),
-      "Usage: Summarize run.csv [--legacy-0.6.3|--minutes]")
+check(CommandLine.arguments.count == (byMinute ? 3 : 2),
+      "Usage: Summarize run.csv [--minutes]")
 let text = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 let lines = text.split(whereSeparator: \.isNewline)
 let profile = lines.last == "# profile"
@@ -162,7 +161,7 @@ print("phase,samples,seconds,mean_gap_s,max_gap_s,cpu_s,cpu_pct,peak_interval_cp
 for phase in phases {
     let minimum: Double = diagnostic
         ? (["return", "released"].contains(phase) ? 60 : 15)
-        : (phase == "warmup" || (legacy && phase == "return") ? 60 : 600)
+        : (phase == "warmup" ? 60 : 600)
     let profileMinimum: Double = phase == "open" ? 120 : phase == "return" ? 60 : 9
     summarize(samples.filter { $0.phase == phase }, profile ? profileMinimum : minimum)
 }

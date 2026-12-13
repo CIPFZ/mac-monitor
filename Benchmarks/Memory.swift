@@ -1,9 +1,6 @@
 // Separate processes, same fixture. No application, windows or live login service.
 import AppKit
 import Darwin
-#if SWIFT_PANEL || SWIFT_SETTINGS
-import SwiftUI
-#endif
 
 @main @MainActor
 enum Memory {
@@ -28,12 +25,7 @@ enum Memory {
         snapshot("fixture")
         weak var prior: NSViewController?
         autoreleasepool {
-            #if SWIFT_PANEL
-            let host = NSHostingController(rootView: Panel(store: store, actions: PanelActions(), targetScale: 2))
-            host.sizingOptions = []
-            #else
             let host = PanelController(store: store, actions: PanelActions(), maxHeight: 610)
-            #endif
             prior = host
             host.view.setFrameSize(host.panelFittingSize)
             host.view.layoutSubtreeIfNeeded()
@@ -43,11 +35,7 @@ enum Memory {
         precondition(prior == nil)
         snapshot("panel_released")
         autoreleasepool {
-            #if SWIFT_SETTINGS
-            let host = NSHostingController(rootView: SettingsView(store: store))
-            #else
             let host = SettingsController(store: store)
-            #endif
             prior = host
             host.view.setFrameSize(NSSize(width: 460, height: 370))
             host.view.layoutSubtreeIfNeeded()
