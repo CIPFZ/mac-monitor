@@ -20,10 +20,11 @@ case "$mode" in
         set -- -D DETAILED_VM ;;
     --residency|--presentation|--redraw) set -- -D DETAILED_VM ;;
     --full-vm) set -- -D DETAILED_VM -D FULL_CHECK ;;
+    --soak) set -- -D SOAK ;;
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--lifecycle|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--presentation|--redraw [Sources]|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--lifecycle|--idle [Sources]|--soak|--profile-vm [Sources]|--retention|--latency|--profile|--presentation|--redraw [Sources]|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"
@@ -45,6 +46,20 @@ case "$mode" in
             -e 's/button.toolTip = store.preview .*/button.toolTip = "监视器 · 自动测试中"/' "$main"
         grep -q 'button.action = nil' "$main" ;;
 esac
+if [[ "$mode" == --soak || "$mode" == --lifecycle ]]; then
+    sed -i '' -e '/sampling = Task {/a\
+            Lifecycle.samplers += 1\
+            defer { Lifecycle.samplers -= 1 }
+' -e '/diskLoop = Task {/a\
+            Lifecycle.timers += 1\
+            defer { Lifecycle.timers -= 1 }
+' -e '/diskRefresh = Task {/a\
+            Lifecycle.reads += 1\
+            defer { Lifecycle.reads -= 1 }
+' "$store"
+    test "$(grep -c 'Lifecycle\.' "$store")" -eq 6
+    cp Benchmarks/Lifecycle.swift "$dir/Sources/Monitor/"
+fi
 if [[ "$mode" == --interaction ]]; then
     sed -i '' 's/loginService: MockLoginService()/loginService: Interaction.login/' "$main"
     grep -q 'loginService: Interaction.login' "$main"
@@ -83,24 +98,14 @@ elif [[ "$mode" == --lifecycle ]]; then
         Lifecycle.record(note.name.rawValue, store)
 ' -e '/func sleeping(/s/store.stop()/store.stop(); Lifecycle.record("sleep", store)/' \
         -e '/func waking(/s/store.start()/store.start(); Lifecycle.record("wake", store)/' "$main"
-    sed -i '' -e '/sampling = Task {/a\
-            Lifecycle.samplers += 1\
-            defer { Lifecycle.samplers -= 1 }
-' -e '/diskLoop = Task {/a\
-            Lifecycle.timers += 1\
-            defer { Lifecycle.timers -= 1 }
-' -e '/diskRefresh = Task {/a\
-            Lifecycle.reads += 1\
-            defer { Lifecycle.reads -= 1 }
-' -e '/^        memory = result$/a\
+    sed -i '' -e '/^        memory = result$/a\
         Lifecycle.record("sample", self)
 ' -e '/^    func acceptVolumes(/a\
         defer { Lifecycle.record("volumes", self) }
 ' "$store"
     test "$(grep -c 'Lifecycle\.' "$main")" -eq 4
     test "$(grep -c 'Lifecycle\.' "$store")" -eq 8
-    cat Benchmarks/Lifecycle.swift >> "$main"
-elif [[ "$mode" == --idle ]]; then
+elif [[ "$mode" == --idle || "$mode" == --soak ]]; then
     sed -i '' -e '/^        store.start()$/i\
         Idle.shared.begin(self)
 ' "$main"
@@ -193,6 +198,7 @@ if [[ "$mode" == --full-vm ]]; then name=MonitorStability; fi
 if [[ "$mode" == --interaction ]]; then name=MonitorInteraction; fi
 if [[ "$mode" == --transient ]]; then name=MonitorTransient; fi
 if [[ "$mode" == --idle ]]; then name=MonitorIdle; fi
+if [[ "$mode" == --soak ]]; then name=MonitorSoak; fi
 if [[ "$mode" == --redraw ]]; then name=MonitorRepaint; fi
 if [[ "$mode" == --presentation ]]; then name=MonitorPresentation; fi
 if [[ "$mode" == --preview-many ]]; then name=MonitorPreview; fi

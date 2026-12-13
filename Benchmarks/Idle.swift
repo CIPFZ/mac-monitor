@@ -15,13 +15,21 @@ final class Idle {
     private var history: [Double] = []
     private var log = ""
     private var cycles = 0
+    private var lastFlush = 0.0
 
     func begin(_ owner: AppDelegate) {
         app = owner
         do {
+            var header = "phase,seconds,cpu_s,footprint,interrupts,package_idle,threads,points,span_s,cycles,prior_popover_alive"
+            #if SOAK
+            let prefix = "soak"
+            header += ",samplers,timers,reads"
+            #else
+            let prefix = "idle"
+            #endif
+            header += "\n"
             let url = Bundle.main.bundleURL.deletingLastPathComponent()
-                .appendingPathComponent("idle-\(UUID().uuidString).csv")
-            let header = "phase,seconds,cpu_s,footprint,interrupts,package_idle,threads,points,span_s,cycles,prior_popover_alive\n"
+                .appendingPathComponent("\(prefix)-\(UUID().uuidString).csv")
             try Data(header.utf8).write(to: url, options: .withoutOverwriting)
             file = try FileHandle(forWritingTo: url)
             try file?.seekToEnd()
@@ -40,7 +48,14 @@ final class Idle {
         guard let app else { return }
         do {
             let s = try ProcessSample()
-            guard lastTick == 0 || s.time - lastTick < 4, app.store.preferences.interval == 1,
+            #if SOAK
+            let duration = phase == 3 ? 7200.0 : 60.0
+            #else
+            let duration = 60.0
+            #endif
+            // Keep a late background sample for diagnosis. Inspect still checks
+            // every interval, so a delay cannot silently pass the long run.
+            guard lastTick == 0 || s.time - lastTick < (duration > 60 ? 60 : 4), app.store.preferences.interval == 1,
                   app.settingsWindow == nil else { throw ProbeError.interval }
             lastTick = s.time
             let samples = app.store.history
@@ -54,17 +69,33 @@ final class Idle {
             }
             let span = samples.time - (current.first ?? samples.time)
             if phaseStart == nil { phaseStart = s.time }
-            log += "\(phases[phase]),\(s.time - began),\(s.cpu),\(s.footprint),\(s.interrupts),\(s.packageIdle),\(s.threads),\(current.count),\(span),\(cycles),\(popover == nil ? 0 : 1)\n"
+            log += "\(phases[phase]),\(s.time - began),\(s.cpu),\(s.footprint),\(s.interrupts),\(s.packageIdle),\(s.threads),\(current.count),\(span),\(cycles),\(popover == nil ? 0 : 1)"
+            #if SOAK
+            log += ",\(Lifecycle.samplers),\(Lifecycle.timers),\(Lifecycle.reads)"
+            #endif
+            log += "\n"
             let elapsed = s.time - (phaseStart ?? s.time)
-            if elapsed == 0 || elapsed >= 60 {
+            if elapsed == 0 || elapsed >= duration || s.time - lastFlush >= 60 {
                 try file?.write(contentsOf: Data(log.utf8))
                 log.removeAll(keepingCapacity: true)
+                lastFlush = s.time
             }
-            guard elapsed >= 60 else { return }
+            guard elapsed >= duration else { return }
             guard span >= 56, span <= 60 else { finish("incomplete history"); return }
             phase += 1
             phaseStart = nil
-            if phase == phases.count { finish("complete"); return }
+            if phase == phases.count {
+                #if SOAK
+                self.app = nil
+                Task { @MainActor in
+                    let stopped = await Lifecycle.stopAndWait(app.store)
+                    finish(stopped ? "complete" : "tasks still running")
+                }
+                #else
+                finish("complete")
+                #endif
+                return
+            }
             if phase == 3 { return }
             opening = true
             Task { @MainActor in

@@ -59,14 +59,18 @@ enum Lifecycle {
         catch { NSApp.terminate(nil) }
     }
 
-    private static func finish(_ store: MonitorStore, requested: Bool) async {
+    static func stopAndWait(_ store: MonitorStore) async -> Bool {
         store.stop()
         for _ in 0..<50 {
-            if samplers == 0 && timers == 0 && reads == 0 { break }
+            if samplers == 0 && timers == 0 && reads == 0 { return true }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        return samplers == 0 && timers == 0 && reads == 0
+    }
+
+    private static func finish(_ store: MonitorStore, requested: Bool) async {
+        let settled = await stopAndWait(store)
         record("stop", store)
-        let settled = samplers == 0 && timers == 0 && reads == 0
         let end = requested && settled ? "complete" : "timeout"
         try? output?.write(contentsOf: Data("# \(end)\n".utf8))
         try? output?.close()

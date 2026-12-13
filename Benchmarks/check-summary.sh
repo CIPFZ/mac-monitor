@@ -55,6 +55,31 @@ for edit in 'NR==4 {$2=100}' '$1=="later" {$9=2}' '$1=="repeated" {$10=5}' \
 done
 echo "8 invalid idle cases rejected."
 
+# Extend just the final idle window with synthetic three-second samples.
+awk -F, 'BEGIN {OFS=","}
+    NR==1 {print $0,"samplers","timers","reads"; next}
+    $1=="later" {
+        for (t=0; t<=7200; t+=3)
+            print "later",300+t,10+t/100,20000000+t*1000,10000+t,500+t,5,20,57,6,0,1,1,0
+        print "# complete"
+        exit
+    }
+    {print $0,1,1,0}' "$file.csv" > "$dir/soak"
+"$dir/Inspect" "$dir/soak" > "$dir/result"
+awk -F, 'NR==5 && ($1!="later" || $2!=7200 || $3!=2401 || $4!=23.6) {bad=1}
+    NR>5 && ($1!="later_" (NR-5) || $2!=900 || $3!=301 ||
+             sprintf("%.6f",$4)!=sprintf("%.6f",20.45+(NR-6)*0.9) || $6!=1 || $7!=1) {bad=1}
+    END {exit (bad || NR!=13)}' "$dir/result"
+for edit in 'NR==100 {next}' 'NR==100 {$11=1}' 'NR==100 {$12=2}' 'NR==100 {$13=0}' \
+            'NR==100 {$14=2}' '$1=="later" && $2>=7500 {next}' '/^#/ {next}'; do
+    awk -F, "BEGIN {OFS=\",\"} $edit {print}" "$dir/soak" > "$dir/invalid"
+    if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
+        echo "Invalid soak run accepted: $edit" >&2
+        exit 1
+    fi
+done
+echo "Two-hour summary, 8 trend windows and 7 invalid soak cases passed."
+
 # A panel with a scroll container is also a valid trace.
 awk -F, 'BEGIN {OFS=","} $2=="open" || $2=="steady" {$14=1} {print}' "$fixtures/residency.csv" > "$dir/scroll"
 "$dir/Inspect" "$dir/scroll" > "$dir/result"

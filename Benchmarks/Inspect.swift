@@ -79,7 +79,22 @@ func redraw(_ rows: [Row]) {
     }
 }
 
-func idle(_ rows: [Row]) {
+func idleSummary(_ phase: String, _ section: ArraySlice<Row>) {
+    let first = section.first!, last = section.last!
+    func delta(_ i: Int) -> Double { number(last,i) - number(first,i) }
+    let seconds = delta(1)
+    var area = 0.0
+    for (a,b) in zip(section,section.dropFirst()) {
+        let dt = number(b,1) - number(a,1)
+        check(dt >= 2.9 && dt < 4, "Unexpected background cadence")
+        area += dt * (number(a,3) + number(b,3)) / 2
+    }
+    let rates = [100 * delta(2) / seconds, delta(4) / seconds, delta(5) / seconds].map(format)
+    let fields = [phase,format(seconds),String(section.count),format(area/seconds/1e6),mb(last,3)]
+    print((fields + rates + [String(last[7]),format(number(last,8)),String(last[9]),String(last[10])]).joined(separator: ","))
+}
+
+func idle(_ rows: [Row], soak: Bool) {
     let phases = ["before", "once", "repeated", "later"]
     let order = rows.reduce(into: [String]()) { if $0.last != String($1[0]) { $0.append(String($1[0])) } }
     check(order == phases, "Unexpected idle phase order")
@@ -93,28 +108,38 @@ func idle(_ rows: [Row]) {
         let section = rows.filter { $0[0] == phase }
         let first = section.first!, last = section.last!
         let cycles = [0,1,6,6][index]
-        func delta(_ i: Int) -> Double { number(last,i) - number(first,i) }
-        let seconds = delta(1)
-        check(seconds >= 60 && seconds < 64, "Incomplete idle window")
-        var area = 0.0
+        let longWindow = soak && phase == "later"
+        let target = longWindow ? 7200.0 : 60.0
+        let seconds = number(last,1) - number(first,1)
+        check(seconds >= target && seconds < target + 4, "Incomplete idle window")
         for row in section {
             check(number(row,9) == Double(cycles) && number(row,3) > 0 &&
                   (row[10] == "0" || row[10] == "1"), "Invalid idle sample")
-            // Idle.tick rejects gaps >= 4 s. After warmup, even the oldest
+            if soak {
+                check(row[10] == "0", "Previous popover still alive")
+                check(row[11] == "1" && row[12] == "1" && (row[13] == "0" || row[13] == "1"),
+                      "Unexpected background task count")
+            }
+            // A valid run has gaps below 4 s. After warmup, even the oldest
             // retained point must be within one such gap of the 60 s cutoff.
             let points = number(row,7), span = number(row,8)
             check(points >= 1 && points.rounded() == points && span <= 60 &&
                   span <= 4 * (points - 1) && (number(row,1) < 64 || span >= 56),
                   "Incomplete idle history")
         }
-        for (a,b) in zip(section,section.dropFirst()) {
-            let dt = number(b,1) - number(a,1)
-            check(dt >= 2.9 && dt < 4, "Unexpected background cadence")
-            area += dt * (number(a,3) + number(b,3)) / 2
+        idleSummary(phase, section[...])
+        if longWindow {
+            // Share the boundary sample so each interval contributes exactly once.
+            var start = 0
+            for block in 1...8 {
+                let boundary = number(first,1) + Double(block * 900)
+                var end = start
+                while end < section.count - 1 && number(section[end],1) < boundary { end += 1 }
+                if block == 8 { end = section.count - 1 }
+                idleSummary("later_\(block)", section[start...end])
+                start = end
+            }
         }
-        let rates = [100 * delta(2) / seconds, delta(4) / seconds, delta(5) / seconds].map(format)
-        let fields = [phase,format(seconds),String(section.count),format(area/seconds/1e6),mb(last,3)]
-        print((fields + rates + [String(last[7]),format(number(last,8)),String(cycles),String(last[10])]).joined(separator: ","))
     }
 }
 
@@ -206,9 +231,12 @@ let data = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 let lines = data.split(whereSeparator: \.isNewline)
 check(lines.count >= 3 && lines.last == "# complete", "Incomplete measurement")
 let rows = lines.dropFirst().dropLast().map { $0.split(separator: ",", omittingEmptySubsequences: false) }
-if lines[0] == "phase,seconds,cpu_s,footprint,interrupts,package_idle,threads,points,span_s,cycles,prior_popover_alive" {
-    check(rows.allSatisfy { $0.count == 11 }, "Unexpected idle columns")
-    idle(rows)
+let idleHeader = "phase,seconds,cpu_s,footprint,interrupts,package_idle,threads,points,span_s,cycles,prior_popover_alive"
+let soakHeader = idleHeader + ",samplers,timers,reads"
+if lines[0] == idleHeader || lines[0] == soakHeader {
+    let soak = lines[0] == soakHeader
+    check(rows.allSatisfy { $0.count == (soak ? 14 : 11) }, "Unexpected idle columns")
+    idle(rows, soak: soak)
 } else if lines[0] == "cycle,stage,seconds,footprint,heap,graphics,purgeable,lifetime_peak,cpu_s,interrupts,show_ms,history_points,history_span_s,scrollers" {
     check(rows.allSatisfy { $0.count == 14 }, "Unexpected residency columns")
     residency(rows)
