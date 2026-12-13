@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-}"
 source_dir=Sources
-if [[ ( "$mode" == --residency || "$mode" == --profile-vm || "$mode" == --idle || "$mode" == --interaction ) && -n "${2:-}" ]]; then
+if [[ ( "$mode" == --residency || "$mode" == --profile-vm || "$mode" == --idle || "$mode" == --interaction || "$mode" == --redraw ) && -n "${2:-}" ]]; then
     source_dir="$2"
     test -f "$source_dir/Monitor/App.swift"
 fi
@@ -23,7 +23,7 @@ case "$mode" in
     --profile-vm) set -- -D DETAILED_VM -D PROFILE_CHECK ;;
     --profile) set -- -D PROFILE_CHECK ;;
     --retention) set -- -D RETENTION_CHECK ;;
-    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--presentation|--redraw|--preview-many]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--stacks|--attribution [panel|empty|detached] [Sources]|--residency [Sources]|--full-vm|--interaction [Sources]|--transient|--idle [Sources]|--profile-vm [Sources]|--retention|--latency|--profile|--presentation|--redraw [Sources]|--preview-many]" >&2; exit 2 ;;
 esac
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/baseline.XXXXXX")"

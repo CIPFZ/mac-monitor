@@ -61,9 +61,13 @@ func redraw(_ rows: [Row]) {
             let prior = block[i-1]
             let dt = number(row,3) - number(prior,3)
             check(dt > 0 && dt < 2, "Unexpected interval")
-            for column in [4,5,6,8,9,10] {
+            for column in [4,5,6,8] {
                 check(number(row,column) >= number(prior,column), "Counter reset")
             }
+            // A skipped update or an unrelated repaint would bias the comparison.
+            check(number(row,9) - number(prior,9) == 1, "Unexpected metric updates in block \(index)")
+            let plots = number(row,10) - number(prior,10)
+            check(plots == (mode == "full" ? 1 : 0), "Unexpected plot count in block \(index)")
         }
         func delta(_ col: Int) -> Double { number(block[20],col) - number(block[0],col) }
         let seconds = delta(3)

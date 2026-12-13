@@ -33,12 +33,16 @@ for kind in presentation redraw idle residency panel empty detached; do
     diff -u "$fixtures/$kind-summary.csv" "$dir/result"
 done
 awk -F, 'NR>1 && !/^#/ && $11!=0 {exit 1}' "$fixtures/idle.csv"
-awk -F, 'BEGIN {OFS=","} NR>1 && $1==1 {$4+=99} {print}' "$fixtures/redraw.csv" > "$dir/invalid"
-if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
-    echo "Failed to reject a gap between redraw blocks" >&2
-    exit 1
-fi
-echo "7 diagnostic summaries, popover release and the interrupted redraw check passed."
+for edit in 'NR>1 && $1==1 {$4+=99}' 'NR>1 && !/^#/ {$10=0}' \
+            'NR>1 && !/^#/ {$11=0}' 'NR>1 && !/^#/ {$11=NR}' \
+            'NR==4 {$11-=1}'; do
+    awk -F, "BEGIN {OFS=\",\"} $edit {print}" "$fixtures/redraw.csv" > "$dir/invalid"
+    if "$dir/Inspect" "$dir/invalid" > /dev/null 2>&1; then
+        echo "Invalid redraw run accepted: $edit" >&2
+        exit 1
+    fi
+done
+echo "7 diagnostic summaries, popover release and 5 invalid redraw cases passed."
 file="$fixtures/idle"
 for edit in 'NR==4 {$2=100}' '$1=="later" {$9=2}' '$1=="repeated" {$10=5}' \
             'NR==1 {$9="wrong"}' 'NR>1 && !/^#/ {$2-=5}' 'NR==30 {$9=2}' \

@@ -32,7 +32,7 @@
 | `--retention` | 测试副本延迟解除控制器引用，比较保留与释放后的占用 |
 | `--attribution panel`、`--attribution empty`、`--attribution detached` | 分别测完整面板、空弹层和独立正文。保持双卷配置，比较内存分项和关闭后的存活对象 |
 | `--presentation` | 对照空弹层、完整面板和动画开关。高频采样仅用于定位峰值 |
-| `--redraw` | 对照完整刷新、只更新读数和暂停显示，检查重绘与唤醒 |
+| `--redraw [Sources]` | 真实采样持续运行，依次测完整刷新、只更新读数、暂停指标显示，再逆序测一次。可传入另一版本的 Sources 目录，用同一探针复测 |
 
 ## 复算与比较
 
@@ -48,6 +48,7 @@ xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Summarize.s
 ```
 
 - Inspect 读取 idle、residency、attribution、presentation 和 redraw。Summarize 读取完整长测、短测与 retention。长测和 Inspect 输入需要 `# complete`，短测以 `# profile` 结束。仅完整 VM 长测支持 `--minutes`。
+- 重绘对照中，每组 21 个样本对应 20 个区间。每个区间须有一次指标观察回调，完整刷新组绘制一次曲线，其他组不绘制曲线。如果窗口遮挡、额外重绘或回调缺失干扰对照，检查环境并重测。合并同模式两组时，用唤醒总次数除以两组总时长。
 - 比较相同构建模式、采样间隔、卷数和显示配置。CPU 按单核计算，唤醒取累计计数差除以实际时长，物理占用按时间加权。区分采样最大值、P95 和进程累计峰值。口径与示例见[指标与性能](../docs/METRICS.md)。
 - 本地分配分析用 `Benchmarks/stacks.sh`，只检查脚本启动的子进程。等待 complete 标记后编译 `Benchmarks/CurveStacks.swift`，将输出目录传给它分析 ColorSync 特征。采集会改变开销。系统拒绝读取时停止，不改变系统保护设置。
 
