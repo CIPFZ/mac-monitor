@@ -8,13 +8,23 @@ macOS 菜单栏里的系统监视器。点开波形图标，就能查看最近�
 
 ## 下载安装
 
-在 [GitHub Releases](https://github.com/CIPFZ/mac-monitor/releases) 下载 Apple Silicon 版 ZIP 和同名的 `.sha256` 文件。两者由 GitHub Actions 从版本标签构建。应用使用临时签名，未经 Apple 公证，首次打开时 macOS 可能阻止运行。
-
-在下载目录中校验文件。显示 `OK` 后解压 ZIP，将 `Monitor.app` 移到「应用程序」。
+发布包适用于搭载 Apple Silicon 的 Mac。在 [GitHub Releases](https://github.com/CIPFZ/mac-monitor/releases) 下载同一版本的应用 ZIP 和 `.zip.sha256` 校验文件，将两者放在同一目录。若下载到默认的「下载」文件夹，在「终端」中运行以下命令。
 
 ```sh
-shasum -a 256 -c Monitor-v1.0.0-macOS-arm64.zip.sha256
+cd ~/Downloads && shasum -a 256 -c Monitor-v1.0.0-macOS-arm64.zip.sha256
 ```
+
+确认显示 `OK` 后，解压 ZIP，将 `Monitor.app` 移到「应用程序」并双击打开。若校验失败，请停止安装并重新下载。
+
+### 首次打开
+
+监视器使用临时签名，未经 Apple 公证。如果 macOS 提示 Apple 无法验证 Monitor 是否包含恶意软件，请先确认下载来源可信、校验通过，再按以下步骤操作。
+
+1. 点「完成」，保留应用。
+2. 打开「系统设置」→「隐私与安全性」，向下滚动找到 Monitor 被阻止的提示。
+3. 点「仍要打开」，按系统提示验证身份并确认打开。
+
+若系统明确提示应用已损坏或会损害电脑，请勿继续打开，参阅 [Apple 的安全提示说明](https://support.apple.com/zh-cn/102445)。
 
 ## 从源码运行
 
