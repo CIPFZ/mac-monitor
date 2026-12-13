@@ -15,8 +15,13 @@ private final class Residency {
         var cycle = 0
         var pending = "startup"
         defer {
-            if !log.hasSuffix("# complete\n") { log += "# incomplete \(cycle) \(pending)\n" }
-            try? log.write(to: file, atomically: true, encoding: .utf8)
+            if !log.hasSuffix("# complete\n") {
+                log += "# incomplete \(cycle) \(pending) elapsed_s=\(now() - start)\n"
+            }
+            // A synchronous write on the main actor can interrupt the very
+            // sampling window being tested. Flush all eleven rows after it.
+            do { try log.write(to: file, atomically: true, encoding: .utf8) }
+            catch { NSLog("无法保存开合测量，%@", error.localizedDescription) }
             NSApp.terminate(nil)
         }
         func record(_ stage: String, latency: Double = 0) throws {
@@ -26,12 +31,16 @@ private final class Residency {
             let span = history.time - (history.points.first?.time ?? history.time)
             let scrolls = app.panelHost?.view.subviews.filter { $0 is NSScrollView }.count ?? 0
             log += "\(cycle),\(stage),\(s.time-start),\(s.footprint),\(s.heap),\(vm.ledger_tag_graphics_footprint),\(vm.ledger_purgeable_nonvolatile),\(vm.ledger_phys_footprint_peak),\(s.cpu),\(s.interrupts),\(latency),\(history.points.count),\(span),\(scrolls)\n"
-            try log.write(to: file, atomically: true, encoding: .utf8)
         }
         func intact(_ times: [Double]) -> Bool {
             let current = app.store.history
             let required = times.filter { current.time - $0 <= CPUHistory.duration }
-            return !required.isEmpty && current.points.map(\.time).starts(with: required)
+            guard !required.isEmpty, current.points.map(\.time).starts(with: required) else {
+                pending += " prior=\(times.count) unexpired=\(required.count) current=\(current.points.count)"
+                if let last = times.last { pending += " last_age_s=\(current.time - last)" }
+                return false
+            }
+            return true
         }
         try await Task.sleep(for: .seconds(10))
         guard !app.panel.isShown, app.store.preferences.interval == 1 else { return }

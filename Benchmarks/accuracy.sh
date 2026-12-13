@@ -16,7 +16,8 @@ if [[ $# == 0 ]]; then
     exit 0
 fi
 app="$dir/MonitorAccuracy.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/Monitor.icns "$app/Contents/Resources/"
 mv "$dir/Monitor" "$app/Contents/MacOS/"
 plist="$app/Contents/Info.plist"
 cp Resources/Info.plist "$plist"

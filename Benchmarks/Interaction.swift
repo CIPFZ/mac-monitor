@@ -1,6 +1,14 @@
 // Standalone preview. Exercise app actions directly without sending system events.
 @MainActor
 private enum Interaction {
+    final class LoginSpy: LoginService {
+        var status = LoginStatus.enabled
+        var writes = 0
+        func setEnabled(_ enabled: Bool) async throws { writes += 1 }
+        func openSettings() {}
+    }
+    static let login = LoginSpy()
+
     static func run(_ app: AppDelegate) async throws {
         defer { NSApp.terminate(nil) }
         let file = Bundle.main.bundleURL.deletingLastPathComponent()
@@ -30,6 +38,8 @@ private enum Interaction {
         guard app.store.preview else { return }
         let initial = app.store.history.points.map(\.time)
         try record("startup", !app.panel.isShown && app.settingsWindow == nil)
+        let reopenClosed = app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+        try record("relaunch_closed", !reopenClosed && !app.panel.isShown && app.settingsWindow == nil)
         app.panel.behavior = .applicationDefined
         NSApp.activate()
         try await settle()
@@ -46,6 +56,8 @@ private enum Interaction {
         // Constrain the current popover, then let the normal display
         // callback restore its height from the real screen.
         if let host = app.panelHost {
+            let reopenPanel = app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+            try record("relaunch_panel", !reopenPanel && app.panelHost === host && app.panel.isShown && app.settingsWindow == nil)
             try await checkThemes(host.view, "panel")
             let size = app.panel.contentSize
             host.updateHeightLimit(240)
@@ -75,6 +87,14 @@ private enum Interaction {
         try record("settings", !app.panel.isShown && first?.isVisible == true)
         try record("settings_key", first?.isKeyWindow == true)
         try record("settings_size", first?.contentView?.bounds.size == NSSize(width: 460, height: 370))
+        let reopenSettings = app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+        try record("relaunch_settings", !reopenSettings && !app.panel.isShown &&
+                   app.settingsWindow === first && first?.isKeyWindow == true)
+        try record("login_initial_read", app.store.login.status == .enabled && login.writes == 0)
+        login.status = .disabled
+        app.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
+        try await settle()
+        try record("login_disabled_externally", app.store.login.status == .disabled && login.writes == 0)
         if let view = first?.contentView { try await checkThemes(view, "settings") }
         first?.miniaturize(nil)
         try await settle()
@@ -112,6 +132,7 @@ private enum Interaction {
         app.showSettings()
         try await settle()
         try record("settings_supersedes_failure", !app.panel.isShown && !app.store.activityFailure && app.settingsWindow?.isVisible == true)
+        try record("login_stays_disabled", app.store.login.status == .disabled && login.writes == 0)
         app.settingsWindow?.close()
         try record("history", !initial.isEmpty && app.store.history.points.map(\.time) == initial)
         log += "# complete\n"

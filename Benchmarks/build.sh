@@ -46,6 +46,8 @@ case "$mode" in
         grep -q 'button.action = nil' "$main" ;;
 esac
 if [[ "$mode" == --interaction ]]; then
+    sed -i '' 's/loginService: MockLoginService()/loginService: Interaction.login/' "$main"
+    grep -q 'loginService: Interaction.login' "$main"
     sed -i '' -e 's/@objc private func toggle()/@objc fileprivate func toggle()/' -e 's/AppDelegate(preview: args.contains("--preview"))/AppDelegate(preview: true)/' \
         -e 's/guard let url = workspace.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") else/guard let url = Optional<URL>.none else/' \
         -e '/^        store.start()$/a\
@@ -177,6 +179,7 @@ xcrun swiftc "$@" -O -whole-module-optimization -swift-version 6 -parse-as-libra
     -module-name Monitor "$dir"/Sources/Monitor/*.swift "$dir"/Sources/Monitor/*/*.swift \
     -o "$app/Contents/MacOS/Monitor"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/Monitor.icns "$app/Contents/Resources/"
 plist="$app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "local.monitor.${name#Monitor}" "$plist"
 plutil -replace CFBundleName -string "$name" "$plist"

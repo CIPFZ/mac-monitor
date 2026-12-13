@@ -6,8 +6,8 @@ mkdir -p .build
 dir=$(mktemp -d "$PWD/.build/package-test.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir"/{Scripts,Resources,.build,bin,dist}
-cp Scripts/package.sh "$dir/Scripts/"
-cp Resources/Info.plist "$dir/Resources/"
+cp Scripts/package.sh Scripts/check-icon.swift "$dir/Scripts/"
+cp Resources/Info.plist Resources/Monitor.icns "$dir/Resources/"
 cd "$dir"
 # Use a small local Mach-O, never launch it. Always test with ad hoc signing.
 export SIGN_IDENTITY=-
@@ -82,8 +82,20 @@ plutil -replace CFBundleIdentifier -string local.monitor.Wrong Resources/Info.pl
 reject wrong_source
 compare_prior
 plutil -replace CFBundleIdentifier -string local.monitor.MenuMonitor Resources/Info.plist
+plutil -replace CFBundleIconFile -string Wrong.icns Resources/Info.plist
+reject wrong_icon
+compare_prior
+plutil -replace CFBundleIconFile -string Monitor.icns Resources/Info.plist
+mv Resources/Monitor.icns original.icns
+reject missing_icon
+compare_prior
+head -c 128 original.icns > Resources/Monitor.icns
+reject truncated_icon
+compare_prior
+mv original.icns Resources/Monitor.icns
 package
 ditto -x -k dist/Monitor-macOS.zip extracted
 diff -qr dist/Monitor.app extracted/Monitor.app
+cmp Resources/Monitor.icns extracted/Monitor.app/Contents/Resources/Monitor.icns
 test "$(plutil -extract CFBundleVersion raw dist/Monitor.app/Contents/Info.plist)" = 9001
-echo "First build and rollback, four invalid destinations or inputs, and upgrade OK"
+echo "First build, rollback, invalid destinations and inputs, app icon and upgrade OK"
