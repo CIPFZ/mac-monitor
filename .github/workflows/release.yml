@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.created && !github.event.deleted
+    runs-on: macos-26
+    timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check tag and bundle version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          build=$(plutil -extract CFBundleVersion raw Resources/Info.plist)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" || ! "$build" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match a valid bundle version ($version, build $build)"
+            exit 1
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Building $GITHUB_REF_NAME ($build)"
+          xcrun swift --version
+
+      - name: Run tests and headless checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          Scripts/swiftpm.sh test
+          Benchmarks/check-instance.sh
+          Benchmarks/check-package.sh
+          Benchmarks/check-summary.sh
+          Benchmarks/devices.sh
+          Benchmarks/updates.sh
+          Benchmarks/replay.sh
+
+      - name: Package and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          Scripts/package.sh
+          cmp Resources/Info.plist dist/Monitor.app/Contents/Info.plist
+          lipo -verify_arch arm64 dist/Monitor.app/Contents/MacOS/Monitor
+          cd dist
+          zip="Monitor-$GITHUB_REF_NAME-macOS-arm64.zip"
+          mv Monitor-macOS.zip "$zip"
+          shasum -a 256 "$zip" > "$zip.sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monitor-macos
+          path: dist/Monitor-v*.zip*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: monitor-macos
+
+      - name: Verify assets and publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          zip="Monitor-$GITHUB_REF_NAME-macOS-arm64.zip"
+          sha256sum --check "$zip.sha256"
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$remote" != "$BUILD_COMMIT" ]]; then
+            echo "::error::Tag no longer points to the built commit"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "监视器 $GITHUB_REF_NAME" \
+            --notes "适用于 Apple Silicon，需 macOS 14 或更高版本。应用使用临时签名，未经 Apple 公证。"

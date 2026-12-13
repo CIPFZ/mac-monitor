@@ -34,7 +34,8 @@ fi
 xcrun swift -module-cache-path "$PWD/.build/ModuleCache" Scripts/check-icon.swift "$app"
 codesign --force --sign "${SIGN_IDENTITY:--}" --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
-ditto -c -k --keepParent "$app" "$staging/Monitor-macOS.zip"
+# Keep the signed files without local AppleDouble metadata in the archive.
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$staging/Monitor-macOS.zip"
 ditto -x -k "$staging/Monitor-macOS.zip" "$staging/unpacked"
 codesign --verify --strict --verbose=2 "$staging/unpacked/Monitor.app"
 cmp "$app/Contents/MacOS/Monitor" "$staging/unpacked/Monitor.app/Contents/MacOS/Monitor"

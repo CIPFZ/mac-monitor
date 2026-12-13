@@ -2,9 +2,19 @@
 
 macOS 菜单栏里的系统监视器。点开波形图标，就能查看最近一分钟的 CPU 趋势、内存压力、Swap 和本地磁盘余量。需要排查具体进程时，点「打开活动监视器」。
 
-**0.9.9 本地测试版** · macOS 14 或更高版本。收起面板后每 3 秒采样一次，最近 60 秒的 CPU 历史只保存在内存中。
+**v1.0.0** · macOS 14 或更高版本。收起面板后每 3 秒采样一次，最近 60 秒的 CPU 历史只保存在内存中。
 
 ![主面板浅色与深色设计示意，设备和读数均为示例](docs/images/panel.png)
+
+## 下载安装
+
+在 [GitHub Releases](https://github.com/CIPFZ/mac-monitor/releases) 下载 Apple Silicon 版 ZIP 和同名的 `.sha256` 文件。两者由 GitHub Actions 从版本标签构建。应用使用临时签名，未经 Apple 公证，首次打开时 macOS 可能阻止运行。
+
+在下载目录中校验文件。显示 `OK` 后解压 ZIP，将 `Monitor.app` 移到「应用程序」。
+
+```sh
+shasum -a 256 -c Monitor-v1.0.0-macOS-arm64.zip.sha256
+```
 
 ## 从源码运行
 
@@ -15,11 +25,11 @@ Scripts/swiftpm.sh test
 Scripts/package.sh
 ```
 
-脚本按本机架构生成 `dist/Monitor.app` 和 `dist/Monitor-macOS.zip`。默认使用临时签名，未经公证。
+脚本按本机架构生成 `dist/Monitor.app` 和 `dist/Monitor-macOS.zip`，仅供本地开发和验证。
 
 ## 开始使用
 
-用访达打开 `dist/Monitor.app`。波形图标只出现在菜单栏，Dock 中不显示图标。重复启动会沿用当前实例，保留已有采样和窗口状态。
+用访达打开 `Monitor.app`。波形图标只出现在菜单栏，Dock 中不显示图标。重复启动会沿用当前实例，保留已有采样和窗口状态。
 
 - 点击波形图标展开，再点图标、点面板外部或按 Esc 收起。
 - 点面板右下角的齿轮，选择刷新间隔、外观和要显示的磁盘。

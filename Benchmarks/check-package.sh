@@ -94,6 +94,11 @@ reject truncated_icon
 compare_prior
 mv original.icns Resources/Monitor.icns
 package
+unzip -Z1 dist/Monitor-macOS.zip >entries.txt
+if grep -Eq '(^|/)(\._[^/]*|__MACOSX)(/|$)' entries.txt; then
+    echo "Unexpected filesystem metadata in release ZIP" >&2
+    exit 1
+fi
 ditto -x -k dist/Monitor-macOS.zip extracted
 diff -qr dist/Monitor.app extracted/Monitor.app
 cmp Resources/Monitor.icns extracted/Monitor.app/Contents/Resources/Monitor.icns

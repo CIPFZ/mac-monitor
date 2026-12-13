@@ -1,10 +1,26 @@
 # 发布验收
 
-**0.9.9 构建 24** 处于 1.0 RC1 准备阶段。当前产物为本机临时签名的 arm64 应用，未经公证。最低系统版本为 macOS 14.0，实测环境为 Mac mini M6、macOS 27.2.1、Swift 6.4.2。版本与应用标识以 [Info.plist](../Resources/Info.plist) 为准。
+**v1.0.0（构建 25）** 支持 Apple Silicon，最低系统版本为 macOS 14.0。版本与应用标识以 [Info.plist](../Resources/Info.plist) 为准。目前使用临时签名，未经 Apple 公证。
+
+## 版本标签发布
+
+正式包由 [Release 工作流](../.github/workflows/release.yml) 构建。先更新应用版本和构建号，确认工作流和版本改动已提交到 `main`，在要发布的提交上执行以下命令。
+
+```sh
+git push origin main
+git tag -a v1.0.0 -m "Monitor v1.0.0"
+git push origin refs/tags/v1.0.0
+```
+
+只有首次推送形如 `v1.0.0` 的三段数字标签才会启动构建。普通分支推送和只在本地创建标签均不会发布。
+
+1. macOS 构建任务确认标签与应用版本一致，运行下列自动检查并打包，校验 arm64 架构，生成 ZIP 和 SHA-256 校验文件。
+2. 发布任务复核校验值和远端标签指向，再用 GitHub 提供的令牌创建 [GitHub Release](https://github.com/CIPFZ/mac-monitor/releases)。仅此任务具有仓库内容写权限。
+3. 在 [Actions](https://github.com/CIPFZ/mac-monitor/actions/workflows/release.yml) 查看结果。若遇到临时故障，可重跑原任务。若需修改已打标签的代码，提交修复并使用新版本号和新标签。
 
 ## 发布前检查
 
-在项目根目录执行。每项的验证条件及桌面测试方法见[回归与测量](../Benchmarks/README.md)。
+以下命令由 CI 执行，也可在项目根目录复现。无需上传本地 `dist/`。每项的验证条件及桌面测试方法见[回归与测量](../Benchmarks/README.md)。
 
 ```sh
 Scripts/swiftpm.sh test
@@ -23,7 +39,7 @@ Scripts/package.sh
 
 ## 当前验证范围
 
-以下检查于 2026-12-13 完成。自动化使用隔离偏好或模拟登录服务。真实登录项由用户手动操作。
+本机环境为 Mac mini M6、macOS 27.2.1、Swift 6.4.2。构建 25 已在隔离副本通过上述检查。下表中的桌面、设备和长时间测量沿用构建 24 及注明的更早版本记录。真实登录项由用户手动操作。
 
 | 场景 | 结果与边界 |
 |---|---|
