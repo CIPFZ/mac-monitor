@@ -90,7 +90,9 @@ enum VolumeReader {
     // mount statistics can produce an impossible fraction after a resize.
     static func sizes(capacity: Int?, available: Int?, blocks: UInt64,
                       availableBlocks: UInt64, blockSize: UInt32) -> (Int64, Int64) {
-        if let capacity, let available { return (Int64(capacity), Int64(available)) }
+        if let capacity, let available, capacity > 0, (0...capacity).contains(available) {
+            return (Int64(capacity), Int64(available))
+        }
         let unit = UInt64(blockSize)
         guard unit > 0, blocks <= UInt64(Int64.max) / unit,
               availableBlocks <= blocks else { return (0, 0) }

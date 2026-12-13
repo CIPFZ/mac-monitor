@@ -207,3 +207,64 @@ import Testing
     let event = Notification(name: unmount, userInfo: [NSWorkspace.volumeURLUserInfoKey: remote])
     #expect(AppDelegate.unmountedPath(from: event) == nil)
 }
+
+@MainActor @Test func loginOutcomeFollowsSystemReadback() async {
+    final class Service: LoginService {
+        var status: LoginStatus = .disabled
+        var next: LoginStatus = .disabled
+        var throwsAfterChange = false
+        var changes: [Bool] = []
+        func setEnabled(_ enabled: Bool) async throws {
+            changes.append(enabled)
+            status = next
+            if throwsAfterChange { throw CocoaError(.featureUnsupported) }
+        }
+        func openSettings() {}
+    }
+    let service = Service()
+    let model = LoginModel(service)
+    await model.apply(true)
+    #expect(model.status == .disabled && model.failed)
+    service.next = .pending
+    await model.apply(true)
+    #expect(model.status == .pending && !model.failed)
+    await model.apply(false)
+    #expect(model.status == .pending && model.failed)
+    service.next = .disabled
+    service.throwsAfterChange = true
+    await model.apply(false)
+    #expect(model.status == .disabled && !model.failed)
+    service.next = .enabled
+    await model.apply(true)
+    #expect(model.status == .enabled && !model.failed)
+    #expect(!model.busy)
+    #expect(service.changes == [true, true, false, false, true])
+}
+
+@MainActor @Test func loginIgnoresRepeatedActionsDuringAnOutstandingRequest() async {
+    final class Service: LoginService {
+        var status: LoginStatus = .enabled
+        var changes: [Bool] = []
+        var duringChange: (() async -> Void)?
+        func setEnabled(_ enabled: Bool) async throws {
+            changes.append(enabled)
+            if changes.count == 1 { await duringChange?() }
+            status = enabled ? .enabled : .disabled
+        }
+        func openSettings() {}
+    }
+    let service = Service()
+    let model = LoginModel(service)
+    model.reload()
+    service.duringChange = { [weak model] in
+        guard let model else { return }
+        #expect(model.busy)
+        model.reload()
+        await model.apply(false)
+        #expect(model.busy)
+    }
+    await model.apply(false)
+    #expect(service.changes == [false])
+    #expect(!model.busy && !model.failed)
+    #expect(model.status == .disabled)
+}

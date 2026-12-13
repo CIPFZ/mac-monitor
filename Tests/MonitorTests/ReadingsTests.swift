@@ -114,3 +114,34 @@ import Darwin
     #expect(history.points.last?.time == 80)
     #expect(history.current == 0.5)
 }
+
+@Test func expiredCPUBaselineCannotSupplyCurrentUsage() {
+    var history = CPUHistory()
+    func load(_ n: UInt64) -> Ticks { Ticks(user: n, system: 0, idle: n, nice: 0) }
+    history.record(load(1), at: 1)
+    history.record(load(2), at: 2)
+    history.record(load(3), at: 2 + CPUHistory.duration)
+    #expect(history.current == 0.5)
+    #expect(history.points.first?.time == 2)
+
+    // A stalled sampler can miss an entire window without a sleep notification.
+    let resumed = 3 + 2 * CPUHistory.duration
+    history.record(load(100), at: resumed)
+    #expect(history.current == nil)
+    #expect(history.points.isEmpty)
+    history.record(load(101), at: resumed + 3)
+    #expect(history.current == 0.5)
+    #expect(history.points.map(\.time) == [resumed + 3])
+}
+
+@Test func invalidVolumeSizesFallBackTogether() {
+    for (capacity, available) in [(0, 0), (-1, 0), (100, -1), (100, 101)] {
+        let pair = VolumeReader.sizes(capacity: capacity, available: available,
+                                      blocks: 8, availableBlocks: 3, blockSize: 4096)
+        #expect(pair.0 == 32_768 && pair.1 == 12_288)
+    }
+    let full = VolumeReader.sizes(capacity: 100, available: 0, blocks: 8, availableBlocks: 3, blockSize: 4096)
+    #expect(full.0 == 100 && full.1 == 0)
+    let invalid = VolumeReader.sizes(capacity: 100, available: 101, blocks: 8, availableBlocks: 9, blockSize: 4096)
+    #expect(invalid.0 == 0 && invalid.1 == 0)
+}

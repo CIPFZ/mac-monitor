@@ -120,9 +120,11 @@ final class LoginModel {
         }
         busy = true
         failed = false
-        do { try await service.setEnabled(enabled) }
-        catch { failed = true }
+        // The request may fail after the system has already reached the requested state.
+        // Conversely, a successful return alone does not confirm a change.
+        try? await service.setEnabled(enabled)
         status = service.status
+        failed = enabled ? (status != .enabled && status != .pending) : status != .disabled
         busy = false
     }
 }

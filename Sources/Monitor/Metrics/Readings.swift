@@ -31,7 +31,8 @@ struct CPUHistory: Sendable {
     mutating func reset() { self = Self() }
 
     mutating func record(_ ticks: Ticks?, at now: Double) {
-        if now < time { reset() }
+        // A counter older than the whole chart cannot describe current usage.
+        if now < time || now - time > Self.duration { reset() }
         time = now
         points.removeAll { now - $0.time > Self.duration }
         current = previous.flatMap { ticks?.usage(since: $0) }
