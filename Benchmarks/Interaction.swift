@@ -27,6 +27,19 @@ private enum Interaction {
         try record("open", app.panel.isShown && app.panelHost != nil)
         try await ensureOpen()
         try checkNavigation(app, record: record)
+        // Constrain the current popover, then let the normal display
+        // callback restore its height from the real screen.
+        if let host = app.panelHost {
+            let size = app.panel.contentSize
+            host.updateHeightLimit(240)
+            try await settle()
+            try record("compact_screen", app.panelHost === host && app.panel.contentSize.height == 240 &&
+                       host.view.subviews.first is NSScrollView && host.view.subviews.last?.frame.maxY == 240)
+            app.applicationDidChangeScreenParameters(Notification(name: NSApplication.didChangeScreenParametersNotification))
+            try await settle()
+            try record("restore_screen", app.panelHost === host && app.panel.contentSize == size &&
+                       host.view.subviews.last?.frame.maxY == size.height)
+        }
         icon.performClick(nil)
         try await Task.sleep(for: .milliseconds(60))
         app.toggle()

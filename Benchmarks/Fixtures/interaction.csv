@@ -10,6 +10,8 @@ tab_settings,true
 tab_more,true
 tab_wrap,true
 backtab_more,true
+compact_screen,true
+restore_screen,true
 reopen_during_close,true
 immediate_launch_failure,true
 space_opens_settings,true

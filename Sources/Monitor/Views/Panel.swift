@@ -175,7 +175,7 @@ private final class PanelButton: NSButton {
 final class PanelController: NSViewController {
     private let store: MonitorStore
     private let actions: PanelActions
-    private let maxHeight: CGFloat
+    private var maxHeight: CGFloat
     private let metrics = MetricsView()
     private let document = TopDownView()
     private let storage = TopDownView()
@@ -232,12 +232,23 @@ final class PanelController: NSViewController {
         metrics.update(history: history, reading: memory)
     }
 
+    func updateHeightLimit(_ limit: CGFloat) {
+        guard limit != maxHeight else { return }
+        maxHeight = limit
+        guard isViewLoaded else { return }
+        updateLayout(volumes: store.visibleVolumes, failed: store.volumeFailure, activity: store.activityFailure)
+    }
+
     private func observeLayout() {
         let (volumes, failed, activity) = withObservationTracking {
             (store.visibleVolumes, store.volumeFailure, store.activityFailure)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.observeLayout() }
         }
+        updateLayout(volumes: volumes, failed: failed, activity: activity)
+    }
+
+    private func updateLayout(volumes: [Volume], failed: Bool, activity: Bool) {
         let old = layout
         layout = PanelLayout(volumes: volumes.count, volumeFailure: failed,
                              activityFailure: activity, maxHeight: maxHeight)

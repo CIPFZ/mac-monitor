@@ -105,7 +105,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    @objc private func mountChanged(_ note: Notification) { store.refreshVolumes() }
+    static func unmountedPath(from note: Notification) -> String? {
+        guard note.name == NSWorkspace.didUnmountNotification,
+              let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL,
+              url.isFileURL else { return nil }
+        return url.path
+    }
+
+    @objc private func mountChanged(_ note: Notification) {
+        store.refreshVolumes(unmountedPath: Self.unmountedPath(from: note))
+    }
     @objc private func sleeping(_ note: Notification) { store.stop() }
     @objc private func waking(_ note: Notification) { store.start() }
 
@@ -170,6 +179,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         host.view.window?.makeKey()
     }
 
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        updatePanelHeight()
+    }
+
+    private func updatePanelHeight() {
+        guard panel.isShown, closeState == .idle, let host = panelHost,
+              let screen = host.view.window?.screen ?? statusItem.button?.window?.screen else { return }
+        host.updateHeightLimit(PanelLayout.heightLimit(visibleHeight: screen.visibleFrame.height))
+    }
+
     private func resizePanel() {
         guard let host = panelHost else { return }
         let size = host.panelFittingSize
@@ -179,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func popoverDidShow(_ notification: Notification) {
         guard let shown = notification.object as? NSPopover, shown === panel,
               shown.isShown, closeState == .idle else { return }
+        updatePanelHeight()
         store.setVisible(true)
     }
 

@@ -3,6 +3,8 @@ import Foundation
 // Only the isolated benchmark uses these gates. Never block the main actor.
 @main @MainActor
 enum Devices {
+    private nonisolated static let reconnected = Volume(id: "mount:7:/Volumes/Demo", path: "/Volumes/Demo",
+                                             name: "v9", capacity: 100, available: 60)
     static var accepted: [String] = []
     static var ticks = 0
     static var reads = 0
@@ -21,6 +23,9 @@ enum Devices {
             return reads
         }
         precondition(gate.wait(timeout: .now() + 10) == .success)
+        if number == 7 { return nil }
+        if number == 8 { return [] }
+        if number >= 9 { return [reconnected] }
         return [Volume(id: "uuid:demo", path: "/Volumes/Demo", name: "v\(number)", capacity: 100, available: 60)]
     }
 
@@ -70,6 +75,7 @@ enum Devices {
         store.start()
         try await wait { ticks == 5 && store.history.time > 0 }
         check("wake_baseline", store.history.current == nil && store.history.points.isEmpty)
+        check("wake_no_stale_capacity", store.volumes.isEmpty && !store.volumeFailure)
         gate.signal()
         try await wait { reads == 5 }
         gate.signal()
@@ -77,6 +83,41 @@ enum Devices {
         check("discard_pre_sleep_read", !accepted.contains("v4") && store.volumes.first?.name == "v5")
         try await wait { store.history.current != nil }
         check("wake_sampling", store.history.points.count == 1 && reads == 5 && ticks == 5)
+        // Disconnect while read 6 is blocked. Its stale result must never
+        // bring the old volume back, even if the next enumeration fails.
+        store.refreshVolumes()
+        try await wait { reads == 6 }
+        let history = store.history.points.map(\.time)
+        store.refreshVolumes(unmountedPath: "/Volumes/Demo")
+        check("remove_before_read_returns", store.volumes.isEmpty)
+        gate.signal()
+        try await wait { reads == 7 }
+        check("no_stale_reinsert", !accepted.contains("v6") && store.volumes.isEmpty)
+        gate.signal()
+        try await wait { store.volumeFailure }
+        check("disconnect_read_failed", store.volumes.isEmpty)
+        store.refreshVolumes()
+        gate.signal()
+        try await wait { accepted.last == "empty" }
+        check("empty_retry", !store.volumeFailure && store.volumes.isEmpty)
+        store.refreshVolumes()
+        gate.signal()
+        try await wait { accepted.last == "v9" }
+        check("reconnect", store.volumes.first?.name == "v9" && reads == 9)
+        check("disk_change_preserves_history", store.history.points.map(\.time).starts(with: history))
+        // Identical data after waking up must become visible again. A
+        // session-only choice survives sleep if the mount never left.
+        store.preferences.show(reconnected, false)
+        let priorCount = accepted.count
+        for cycle in 1...3 {
+            store.stop()
+            store.start()
+            try await wait { reads == 9 + cycle && ticks == 5 + cycle }
+            check("wake_\(cycle)_pending", store.volumes.isEmpty)
+            gate.signal()
+            try await wait { accepted.count == priorCount + cycle }
+            check("wake_\(cycle)_same_mount", store.volumes == [reconnected] && store.visibleVolumes.isEmpty)
+        }
         store.stop()
         print("# complete")
         if !passed { exit(1) }

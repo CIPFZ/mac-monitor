@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Monitor
@@ -175,4 +176,34 @@ import Testing
     await model.apply(false)
     #expect(model.status == .disabled)
     #expect(service.changes == [true, true, false])
+}
+
+@MainActor @Test func immediateUnmountPreservesOtherDisksAndForgetsTemporaryChoice() {
+    let store = MonitorStore(loginService: MockLoginService())
+    let a = Volume(id: "mount:7:/Volumes/Backup", path: "/Volumes/Backup", name: "Backup", capacity: 100, available: 20)
+    let b = Volume(id: "mount:8:/Volumes/Backup 1", path: "/Volumes/Backup 1", name: "Backup", capacity: 100, available: 70)
+    store.acceptVolumes([a, b])
+    store.preferences.show(a, false)
+    store.preferences.show(b, false)
+    store.refreshVolumes(unmountedPath: a.path)
+    #expect(store.volumes == [b])
+    #expect(!store.preferences.shows(b))
+    store.acceptVolumes([a, b])
+    #expect(store.visibleVolumes == [a])
+}
+
+@MainActor @Test func unmountEventRequiresConfirmedLocalPath() throws {
+    let path = "/Volumes/照片 2026"
+    let url = URL(fileURLWithPath: path, isDirectory: true)
+    let info = [NSWorkspace.volumeURLUserInfoKey: url]
+    for name in [NSWorkspace.didMountNotification, NSWorkspace.willUnmountNotification,
+                 NSWorkspace.didRenameVolumeNotification] {
+        #expect(AppDelegate.unmountedPath(from: Notification(name: name, userInfo: info)) == nil)
+    }
+    let unmount = NSWorkspace.didUnmountNotification
+    #expect(AppDelegate.unmountedPath(from: Notification(name: unmount, userInfo: info)) == path)
+    #expect(AppDelegate.unmountedPath(from: Notification(name: unmount)) == nil)
+    let remote = try #require(URL(string: "https://example.invalid/Volumes/Archive"))
+    let event = Notification(name: unmount, userInfo: [NSWorkspace.volumeURLUserInfoKey: remote])
+    #expect(AppDelegate.unmountedPath(from: event) == nil)
 }

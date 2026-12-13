@@ -11,7 +11,7 @@ sed -i '' -e 's/try? await Task.sleep(for: .seconds(30), tolerance: .seconds(2))
     -e 's/VolumeReader.read()/Devices.read()/' \
     -e 's/Preferences(defaults: preview ? nil : .standard)/Preferences(defaults: nil)/' \
     -e '/self.acceptVolumes(result)/i\
-                Devices.accepted.append(result?.first?.name ?? "failure")
+                Devices.accepted.append(result?.first?.name ?? (result == nil ? "failure" : "empty"))
 ' "$store"
 test "$(grep -c 'Devices\.' "$store")" -eq 3
 grep -q 'Preferences(defaults: nil)' "$store"

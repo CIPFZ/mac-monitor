@@ -420,3 +420,58 @@ import Testing
         #expect(store.history.points.map(\.time) == initial)
     }
 }
+
+@MainActor @Test func displayedPanelAdaptsToScreenChangesWithoutReopening() async throws {
+    let store = MonitorStore(preview: true)
+    let history = store.history.points.map(\.time)
+    var resizes = 0
+    let host = PanelController(store: store, actions: PanelActions(resize: { resizes += 1 }), maxHeight: 610)
+    let document = try #require(host.view.subviews.first)
+    let footer = try #require(host.view.subviews.last)
+    resizes = 0
+    for _ in 0..<3 {
+        host.updateHeightLimit(PanelLayout.heightLimit(visibleHeight: 468.5))
+        let scroll = try #require(host.view.subviews.first as? NSScrollView)
+        #expect(scroll.documentView === document)
+        #expect(host.panelFittingSize.height == 418.5)
+        host.updateHeightLimit(180)
+        #expect(document.enclosingScrollView === scroll)
+        #expect(footer.frame.maxY == 180)
+        host.updateHeightLimit(180)
+        host.updateHeightLimit(419)
+        #expect(document.superview === host.view)
+        #expect(document.frame.origin == .zero)
+        #expect(host.view.subviews.last === footer)
+        #expect(footer.frame.maxY == 419)
+        #expect(store.history.points.map(\.time) == history)
+    }
+    #expect(resizes == 9)
+    // More room changes the limit even when the current content fits both screens.
+    host.updateHeightLimit(610)
+    #expect(resizes == 9)
+    store.activityFailure = true
+    for _ in 0..<20 where host.panelFittingSize.height != 440 { await Task.yield() }
+    #expect(host.panelFittingSize.height == 440)
+    #expect(resizes == 10)
+    #expect(document.enclosingScrollView == nil)
+}
+
+@MainActor @Test func rapidRemountResetsTemporarySwitchWithoutReplacingIt() async throws {
+    let store = MonitorStore(loginService: MockLoginService())
+    let disk = Volume(id: "mount:5:/Volumes/Portable", path: "/Volumes/Portable",
+                      name: "Portable", capacity: 100, available: 70)
+    store.acceptVolumes([disk])
+    store.preferences.show(disk, false)
+    let settings = SettingsController(store: store)
+    let scroll = try #require(settings.view.subviews.first as? NSScrollView)
+    let group = try #require(scroll.documentView?.subviews.last)
+    let toggle = try #require(group.subviews.compactMap { $0 as? NSSwitch }.first)
+    #expect(toggle.state == .off)
+    // Both events can arrive before the observation callback runs.
+    store.refreshVolumes(unmountedPath: disk.path)
+    store.acceptVolumes([disk])
+    for _ in 0..<20 where toggle.state != .on { await Task.yield() }
+    #expect(store.visibleVolumes == [disk])
+    #expect(toggle.superview === group)
+    #expect(toggle.state == .on)
+}

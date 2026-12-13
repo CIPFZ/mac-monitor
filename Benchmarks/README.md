@@ -9,7 +9,7 @@
 | `Benchmarks/check-instance.sh` | 多进程争用同一把锁 | 16 个进程仅 1 个持有，退出后可重新获取 |
 | `Benchmarks/check-package.sh` | 临时工程注入打包失败 | 首次发布、升级、回退和无效路径检查通过 |
 | `Benchmarks/check-summary.sh` | 复算固定样本并构造异常输入 | 汇总与预期一致，拒绝计数回退、历史缺失、遮挡、超时和不完整记录 |
-| `Benchmarks/devices.sh` | 受控慢读、密集刷新、模拟睡眠恢复 | 7 项为 true，末行有 `# complete` |
+| `Benchmarks/devices.sh` | 受控慢读、密集刷新、读取中断开、失败恢复和连续模拟睡眠唤醒 | 20 项为 true，末行有 `# complete` |
 | `Benchmarks/updates.sh` | 1,000 次模拟读数更新 | 每批 200 次指标回调，布局回调为 0 |
 | `Benchmarks/replay.sh` | 真实采集、无窗口重建 50 次，约 1 分钟 | 控制器释放，未过期历史保留，稳定时各有一个采样和磁盘循环，停止后均为零 |
 | `Benchmarks/memory.sh` | 三个独立进程依次创建面板和设置控制器 | 每轮都到达 settings_released，弱引用已释放。无窗口数据不代表桌面峰值 |
@@ -21,7 +21,7 @@
 
 | 选项 | 用途与判定 |
 |---|---|
-| `--interaction` | 固定弹层，模拟活动监视器启动失败。用 `diff -u Benchmarks/Fixtures/interaction.csv 本次记录.csv` 逐项核对 26 个结果和完成标记 |
+| `--interaction` | 固定弹层，模拟活动监视器启动失败。用 `diff -u Benchmarks/Fixtures/interaction.csv 本次记录.csv` 逐项核对 28 个结果和完成标记。用 240 pt 高度上限模拟矮屏，再手动调用屏幕参数回调恢复，未改变系统显示设置 |
 | `--transient` | 保留原生收起行为。看到 ready,true 后 45 秒内单击面板外部一次，等自动重开并退出。七项均应通过。另记真实鼠标操作，焦点记录只包含状态变化，无法证明发生过点击 |
 | `--preview-many` | 手动检查 16 个模拟卷的截断、滚动、开关及底部操作。结束后从更多菜单退出 |
 | `--idle` | 后台四个一分钟窗口，依次为首次打开前、开合一次后、累计六次后、继续收起。检查采样间距、历史时间戳和旧弹层释放 |
@@ -53,6 +53,6 @@ xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Summarize.s
 
 ## 固定样本
 
-[Fixtures](Fixtures/) 只保留校验所需的输入和预期输出。profile 和 profile-vm 分别覆盖 12 列与 22 列格式。stability 覆盖完整长测与逐分钟分析。其余文件覆盖各类专项测量和交互检查。来源为整理前的 Git 提交 `e08dafe`，其中 idle、residency 和 interaction 来自 0.9.8 复测。样本用于校验分析工具，当前版本的性能需另行实测。
+[Fixtures](Fixtures/) 只保留校验所需的输入和预期输出。profile 和 profile-vm 分别覆盖 12 列与 22 列格式。stability 覆盖完整长测与逐分钟分析。其余文件覆盖各类专项测量和交互检查。测量样本来自整理前的 Git 提交 `e08dafe`，其中 idle 和 residency 来自 0.9.8 复测。interaction 是 0.9.9 的窗口检查预期。样本用于校验分析工具，当前版本的性能需另行实测。
 
 新测量默认留在 `.build/`。仅在增加回归场景或调整格式时更新必要样本，使用相对时间，移除可识别信息并核对转换前后的汇总。不要提交原始日志、分配调用树或用户的资源历史。

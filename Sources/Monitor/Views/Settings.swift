@@ -149,7 +149,16 @@ final class SettingsController: NSViewController {
         }
         let rows = failed ? [] : DiskRow.rows(for: volumes)
         let status: DiskStatus = failed ? .unavailable : rows.isEmpty ? .empty : .ready
-        guard rows != diskRows || diskStatus != status else { return }
+        if rows == diskRows && diskStatus == status {
+            // A disconnect and remount can coalesce into one observation.
+            // Even identical rows can have a new session-only selection.
+            let switches = disks.subviews.lazy.compactMap { $0 as? VolumeSwitch }
+            for (volume, toggle) in zip(volumes, switches) where !volume.persistent {
+                let state: NSControl.StateValue = store.preferences.shows(volume) ? .on : .off
+                if toggle.state != state { toggle.state = state }
+            }
+            return
+        }
         diskRows = rows
         diskStatus = status
         disks.subviews = []

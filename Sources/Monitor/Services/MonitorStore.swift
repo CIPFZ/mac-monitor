@@ -15,7 +15,9 @@ final class MonitorStore {
     let login: LoginModel
     private(set) var history = CPUHistory()
     private(set) var memory: MemoryReading?
-    private(set) var volumes: [Volume] = []
+    private var lastVolumes: [Volume] = []
+    private var awaitingWakeSnapshot = false
+    var volumes: [Volume] { awaitingWakeSnapshot ? [] : lastVolumes }
     private(set) var volumeFailure = false
     var activityFailure = false
     var visibleVolumes: [Volume] { volumes.filter { preferences.shows($0) } }
@@ -57,7 +59,7 @@ final class MonitorStore {
                            at: Double(second))
         }
         memory = MemoryReading(total: 16 << 30, used: 11_596_411_699, swap: 256 << 20, pressure: .normal)
-        volumes = [
+        lastVolumes = [
             Volume(id: "demo:1", path: "/", name: "Macintosh HD", capacity: 245_000_000_000, available: 146_000_000_000),
             Volume(id: "demo:2", path: "/Volumes/workspace", name: "workspace", capacity: 512_000_000_000, available: 496_000_000_000)
         ]
@@ -98,6 +100,10 @@ final class MonitorStore {
         pressureEvent = .unknown
         history.reset()
         memory = nil
+        // Keep mount identities for session choices, but never show stale
+        // capacities while the first post-wake read is pending.
+        awaitingWakeSnapshot = true
+        volumeFailure = false
     }
 
     func setVisible(_ value: Bool) {
@@ -130,7 +136,14 @@ final class MonitorStore {
         memory = result
     }
 
-    func refreshVolumes() {
+    func refreshVolumes(unmountedPath: String? = nil) {
+        guard !preview else { return }
+        if let path = unmountedPath, let index = lastVolumes.firstIndex(where: { $0.path == path }) {
+            // A slow volume can hold up the serial reader. An unmount is
+            // authoritative even if the next enumeration fails.
+            lastVolumes.remove(at: index)
+            preferences.discardUnmounted(lastVolumes)
+        }
         guard running else { return }
         diskRevision += 1
         guard diskRefresh == nil else { return }
@@ -155,8 +168,10 @@ final class MonitorStore {
     func acceptVolumes(_ result: [Volume]?) {
         let failed = result == nil
         if volumeFailure != failed { volumeFailure = failed }
-        guard let result, result != volumes else { return }
+        guard let result else { return }
+        if awaitingWakeSnapshot { awaitingWakeSnapshot = false }
+        guard result != lastVolumes else { return }
         preferences.discardUnmounted(result)
-        volumes = result
+        lastVolumes = result
     }
 }

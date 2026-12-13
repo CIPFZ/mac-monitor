@@ -66,10 +66,10 @@ elif [[ "$mode" == --transient ]]; then
 elif [[ "$mode" == --preview-many ]]; then
     sed -i '' -e 's/AppDelegate(preview: args.contains("--preview"))/AppDelegate(preview: true)/' \
         -e 's/if CommandLine.arguments.contains("--show-panel") { showPanel() }/showPanel()/' "$main"
-    sed -i '' '/^        volumes = \[$/,/^        \]$/ {
+    sed -i '' '/^        lastVolumes = \[$/,/^        \]$/ {
         /^        \]$/a\
         for i in 3...16 {\
-            volumes.append(Volume(id: "demo:\\(i)", path: "/Volumes/example-\\(i)", name: "备份磁盘和超长卷名演示 Sample volume \\(i)", capacity: 100_000_000_000, available: Int64(i) * 3_000_000_000))\
+            lastVolumes.append(Volume(id: "demo:\\(i)", path: "/Volumes/example-\\(i)", name: "备份磁盘和超长卷名演示 Sample volume \\(i)", capacity: 100_000_000_000, available: Int64(i) * 3_000_000_000))\
         }
     }' "$store"
     grep -q 'AppDelegate(preview: true)' "$main"
