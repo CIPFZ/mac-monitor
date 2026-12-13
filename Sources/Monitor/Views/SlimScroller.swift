@@ -21,6 +21,26 @@ class TopDownView: NSView {
     override var isFlipped: Bool { true }
 }
 
+// AppKit reserves part of the clip view for a non-overlay scroller.
+// Keep the fixed-width rows centered as the available width changes.
+final class ColumnDocument: TopDownView {
+    let columnWidth: CGFloat
+    var inset: CGFloat { max(0, ((bounds.width - columnWidth) / 2).rounded()) }
+
+    init(columnWidth: CGFloat) {
+        self.columnWidth = columnWidth
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        guard bounds.width != oldSize.width else { return }
+        for row in subviews { row.frame.origin.x = inset }
+    }
+}
+
 @MainActor
 func makeScrollView(document: NSView) -> NSScrollView {
     let scroll = NSScrollView()
@@ -29,6 +49,9 @@ func makeScrollView(document: NSView) -> NSScrollView {
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
     scroll.verticalScroller = SlimScroller()
+    // The width mask tracks deltas, including when reattaching an existing document.
+    document.frame.size.width = scroll.contentSize.width
+    document.autoresizingMask = .width
     scroll.documentView = document
     return scroll
 }

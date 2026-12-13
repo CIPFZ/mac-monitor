@@ -177,7 +177,7 @@ final class PanelController: NSViewController {
     private let actions: PanelActions
     private var maxHeight: CGFloat
     private let metrics = MetricsView()
-    private let document = TopDownView()
+    private let document = ColumnDocument(columnWidth: 286)
     private let storage = TopDownView()
     private let footer = TopDownView()
     private var scroll: NSScrollView?
@@ -260,7 +260,7 @@ final class PanelController: NSViewController {
         updateCapacity(volumes)
         guard old != layout || footer.frame.isEmpty else { return }
         layoutBody()
-        storage.frame = NSRect(x: 17, y: 240, width: 286, height: layout.bodyHeight - 240)
+        storage.frame = NSRect(x: document.inset, y: 240, width: document.columnWidth, height: layout.bodyHeight - 240)
         footer.frame = NSRect(x: 17, y: layout.viewportHeight, width: 303, height: layout.footerHeight)
         errorLabel?.isHidden = !activity
         for button in footer.subviews.compactMap({ $0 as? NSButton }) {
@@ -274,7 +274,7 @@ final class PanelController: NSViewController {
     private func layoutBody() {
         let size = NSSize(width: PanelLayout.width, height: layout.bodyHeight)
         if layout.scrolls {
-            document.frame.size = size
+            document.frame.size.height = size.height
             if scroll == nil {
                 document.removeFromSuperview()
                 let wrapper = makeScrollView(document: document)
@@ -285,6 +285,7 @@ final class PanelController: NSViewController {
         } else {
             if let scroll {
                 scroll.documentView = nil
+                document.autoresizingMask = []
                 view.replaceSubview(scroll, with: document)
                 self.scroll = nil
             }

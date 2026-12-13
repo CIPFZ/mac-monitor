@@ -4,7 +4,7 @@ import Observation
 @MainActor
 final class SettingsController: NSViewController {
     private let store: MonitorStore
-    private let document = TopDownView()
+    private let document = ColumnDocument(columnWidth: 420)
     private lazy var scroll = makeScrollView(document: document)
     private let general = SettingsGroup()
     private let disks = SettingsGroup()
@@ -39,7 +39,7 @@ final class SettingsController: NSViewController {
         scroll.autoresizingMask = [.width, .height]
         root.addSubview(scroll)
         document.label(store.preview ? "通用 · 模拟数据" : "通用",
-                       NSRect(x: 20, y: 13, width: 400, height: 20), size: 13, weight: .semibold)
+                       NSRect(x: document.inset, y: 13, width: 400, height: 20), size: 13, weight: .semibold)
         document.addSubview(general)
         general.label("登录时自动启动", NSRect(x: 12, y: 0, width: 250, height: 40), size: 13)
         configure(loginSwitch, name: "登录时自动启动", action: #selector(toggleLogin))
@@ -80,14 +80,14 @@ final class SettingsController: NSViewController {
     }
 
     private func arrange() {
-        general.frame = NSRect(x: 20, y: 40, width: 420, height: loginHeight + 80)
+        general.frame = NSRect(x: document.inset, y: 40, width: 420, height: loginHeight + 80)
         general.separators = [loginHeight, loginHeight + 40]
         interval.superview?.frame.origin.y = loginHeight
         theme.superview?.frame.origin.y = loginHeight + 40
-        diskTitle.frame = NSRect(x: 20, y: general.frame.maxY + 20, width: 400, height: 20)
-        disks.frame = NSRect(x: 20, y: diskTitle.frame.maxY + 5,
+        diskTitle.frame = NSRect(x: document.inset, y: general.frame.maxY + 20, width: 400, height: 20)
+        disks.frame = NSRect(x: document.inset, y: diskTitle.frame.maxY + 5,
                              width: 420, height: CGFloat(max(1, diskRows.count)) * 40)
-        document.frame.size = NSSize(width: 440, height: disks.frame.maxY + 20)
+        document.frame.size.height = disks.frame.maxY + 20
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 

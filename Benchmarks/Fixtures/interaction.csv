@@ -10,6 +10,8 @@ tab_settings,true
 tab_more,true
 tab_wrap,true
 backtab_more,true
+panel_dark,true
+panel_light,true
 compact_screen,true
 restore_screen,true
 reopen_during_close,true
@@ -18,6 +20,8 @@ space_opens_settings,true
 settings,true
 settings_key,true
 settings_size,true
+settings_dark,true
+settings_light,true
 minimized,true
 restore_same_settings,true
 command_w,true

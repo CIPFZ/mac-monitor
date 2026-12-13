@@ -11,6 +11,22 @@ private enum Interaction {
             try log.write(to: file, atomically: true, encoding: .utf8)
         }
         func settle() async throws { try await Task.sleep(for: .milliseconds(1150)) }
+        func checkThemes(_ view: NSView, _ scenario: String) async throws {
+            let original = app.store.preferences.theme
+            let window = view.window
+            let size = view.bounds.size
+            let modes: [(Theme, NSAppearance.Name)] = [(.dark, .darkAqua), (.light, .aqua)]
+            for (theme, expected) in modes {
+                app.store.preferences.theme = theme
+                try await settle()
+                let match = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+                try record(scenario + (theme == .dark ? "_dark" : "_light"),
+                           match == expected && view.window === window && window?.isVisible == true &&
+                           view.bounds.size == size)
+            }
+            app.store.preferences.theme = original
+            try await settle()
+        }
         guard app.store.preview else { return }
         let initial = app.store.history.points.map(\.time)
         try record("startup", !app.panel.isShown && app.settingsWindow == nil)
@@ -30,6 +46,7 @@ private enum Interaction {
         // Constrain the current popover, then let the normal display
         // callback restore its height from the real screen.
         if let host = app.panelHost {
+            try await checkThemes(host.view, "panel")
             let size = app.panel.contentSize
             host.updateHeightLimit(240)
             try await settle()
@@ -58,6 +75,7 @@ private enum Interaction {
         try record("settings", !app.panel.isShown && first?.isVisible == true)
         try record("settings_key", first?.isKeyWindow == true)
         try record("settings_size", first?.contentView?.bounds.size == NSSize(width: 460, height: 370))
+        if let view = first?.contentView { try await checkThemes(view, "settings") }
         first?.miniaturize(nil)
         try await settle()
         try record("minimized", first?.isMiniaturized == true)

@@ -433,6 +433,7 @@ import Testing
         host.updateHeightLimit(PanelLayout.heightLimit(visibleHeight: 468.5))
         let scroll = try #require(host.view.subviews.first as? NSScrollView)
         #expect(scroll.documentView === document)
+        #expect(document.frame.width == scroll.contentSize.width)
         #expect(host.panelFittingSize.height == 418.5)
         host.updateHeightLimit(180)
         #expect(document.enclosingScrollView === scroll)
@@ -474,4 +475,70 @@ import Testing
     #expect(store.visibleVolumes == [disk])
     #expect(toggle.superview === group)
     #expect(toggle.state == .on)
+}
+
+@MainActor @Test func verticalScrollingFitsBothSystemScrollerStyles() async throws {
+    let store = MonitorStore(preview: true)
+    let original = store.volumes
+    let volumes = (1...16).map { index in
+        Volume(id: "disk-\(index)", path: "/Volumes/外接设备 \(index)",
+               name: "外接设备 \(index)", capacity: 100, available: 70)
+    }
+    store.acceptVolumes(volumes)
+    let host = panel(store, height: 270)
+    let settings = SettingsController(store: store)
+    let body = try #require(host.view.subviews.first as? NSScrollView)
+    let list = try #require(settings.view.subviews.first as? NSScrollView)
+    let footer = try #require(host.view.subviews.last)
+    let fixed = footer.frame
+    for scroll in [body, list] {
+        let document = try #require(scroll.documentView)
+        #expect(document.frame.width == scroll.contentSize.width)
+        for style in [NSScroller.Style.legacy, .overlay, .legacy] {
+            scroll.scrollerStyle = style
+            scroll.layoutSubtreeIfNeeded()
+            document.scroll(NSPoint(x: 50, y: 2000))
+            #expect(scroll.contentView.bounds.minX == 0)
+            #expect(scroll.contentView.bounds.maxY == document.frame.height)
+            #expect(document.frame.width == scroll.contentSize.width)
+            let column = try #require(document.subviews.last)
+            #expect(abs(column.frame.minX - (scroll.contentSize.width - column.frame.maxX)) <= 1)
+            #expect(document.subviews.allSatisfy { $0.frame.minX == column.frame.minX })
+        }
+    }
+    #expect(footer.frame == fixed)
+
+    store.acceptVolumes(original)
+    for _ in 0..<20 where settings.scrollOffset != 0 || body.documentView?.frame.height != 370 {
+        await Task.yield()
+    }
+    #expect(settings.scrollOffset == 0)
+    #expect(list.documentView?.subviews.last?.frame.minX == 20)
+    #expect(body.documentView?.subviews.last?.frame.minX == body.documentView?.subviews.first?.frame.minX)
+    host.updateHeightLimit(610)
+    #expect(host.view.subviews.first?.subviews.allSatisfy { $0.frame.minX == 17 } == true)
+    #expect(host.panelFittingSize == NSSize(width: 320, height: 419))
+}
+
+@MainActor @Test func longDiskNameLeavesRoomForCapacityAndKeepsFullLabel() throws {
+    let store = MonitorStore(preview: true)
+    let disk = Volume(id: "large", path: "/Volumes/外接设备 16",
+                      name: "外接设备 超长中文磁盘名称 🖥️ — Very Long External Volume 16",
+                      capacity: 80_000_000_000_000, available: 68_300_000_000_000)
+    store.acceptVolumes([disk])
+    let host = panel(store, height: 270)
+    let settings = SettingsController(store: store)
+    let body = try #require(host.view.subviews.first as? NSScrollView)
+    let list = try #require(settings.view.subviews.first as? NSScrollView)
+    let labels = try #require(body.documentView?.subviews.last).subviews.compactMap { $0 as? NSTextField }
+    let name = try #require(labels.first { $0.stringValue == disk.name })
+    let amount = try #require(labels.first { $0.accessibilityLabel() == disk.name })
+    #expect(name.fittingSize.width > name.frame.width)
+    #expect(name.lineBreakMode == .byTruncatingMiddle)
+    #expect(name.toolTip?.contains(disk.path) == true)
+    #expect(name.frame.maxX < amount.frame.minX)
+    #expect(amount.frame.width >= amount.fittingSize.width)
+    #expect(amount.accessibilityValue() == "68.30 TB 可用")
+    let switches = try #require(list.documentView?.subviews.last).subviews.compactMap { $0 as? NSSwitch }
+    #expect(switches.last?.accessibilityLabel() == disk.name)
 }
