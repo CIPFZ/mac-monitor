@@ -93,14 +93,14 @@ final class SettingsController: NSViewController {
 
     private func observeLogin() {
         let model = store.login
-        let (status, busy, failed) = withObservationTracking {
-            (model.status, model.busy, model.failed)
+        let (status, busy, failure) = withObservationTracking {
+            (model.status, model.busy, model.failureMessage)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.observeLogin() }
         }
         loginSwitch.state = status == .enabled ? .on : .off
-        loginSwitch.isHidden = status == .pending
-        loginSwitch.isEnabled = !busy && status != .unavailable
+        loginSwitch.isHidden = status == .pending || status == .notFound
+        loginSwitch.isEnabled = !busy && status != .unavailable && status != .notFound
         details.subviews = []
         details.frame = NSRect(x: 0, y: 0, width: 420, height: 0)
         func actionButton(_ title: String, x: CGFloat, y: CGFloat, action: Selector) {
@@ -120,10 +120,14 @@ final class SettingsController: NSViewController {
             actionButton("打开登录项设置…", x: 132, y: 39, action: #selector(systemSettings))
             loginHeight += 28
         }
-        if failed || status == .unavailable {
-            let title = status == .unavailable ? "暂时无法读取登录项" : "无法更改登录项，请重试"
+        if status == .notFound {
+            actionButton("尝试开启", x: 347, y: 11, action: #selector(tryEnableLogin))
+        }
+        let needsSettings = status == .notFound || status == .unavailable
+        if failure != nil || needsSettings {
+            let title = failure ?? (status == .notFound ? "系统未找到此登录项" : "暂时无法读取登录项")
             details.label(title, NSRect(x: 12, y: loginHeight - 2, width: 170, height: 20), size: 12, secondary: true)
-            if status == .unavailable {
+            if needsSettings {
                 actionButton("打开登录项设置…", x: 190, y: loginHeight - 1, action: #selector(systemSettings))
             }
             actionButton("重新读取", x: 337, y: loginHeight - 1, action: #selector(reloadLogin))
@@ -191,6 +195,7 @@ final class SettingsController: NSViewController {
         let enabled = loginSwitch.state == .on
         Task { [model = store.login] in await model.apply(enabled) }
     }
+    @objc private func tryEnableLogin() { Task { [model = store.login] in await model.apply(true) } }
     @objc private func cancelLogin() { Task { [model = store.login] in await model.apply(false) } }
     @objc private func systemSettings() { store.login.openSettings() }
     @objc private func reloadLogin() { store.login.reload() }

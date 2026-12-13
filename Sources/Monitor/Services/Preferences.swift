@@ -54,7 +54,17 @@ final class Preferences {
 }
 
 enum LoginStatus: Equatable {
-    case disabled, enabled, pending, unavailable
+    case disabled, enabled, pending, notFound, unavailable
+
+    init(_ status: SMAppService.Status) {
+        switch status {
+        case .notRegistered: self = .disabled
+        case .enabled: self = .enabled
+        case .requiresApproval: self = .pending
+        case .notFound: self = .notFound
+        @unknown default: self = .unavailable
+        }
+    }
 }
 
 @MainActor
@@ -65,14 +75,7 @@ protocol LoginService {
 }
 
 struct MacLoginService: LoginService {
-    var status: LoginStatus {
-        switch SMAppService.mainApp.status {
-        case .notRegistered: .disabled
-        case .enabled: .enabled
-        case .requiresApproval: .pending
-        default: .unavailable
-        }
-    }
+    var status: LoginStatus { LoginStatus(SMAppService.mainApp.status) }
     func setEnabled(_ enabled: Bool) async throws {
         if enabled { try SMAppService.mainApp.register() }
         else { try await SMAppService.mainApp.unregister() }
@@ -96,14 +99,15 @@ final class LoginModel {
     private let service: any LoginService
     private(set) var status: LoginStatus = .disabled
     private(set) var busy = false
-    private(set) var failed = false
+    private(set) var failureMessage: String?
+    var failed: Bool { failureMessage != nil }
 
     init(_ service: any LoginService) { self.service = service }
 
     func reload() {
         guard !busy else { return }
         status = service.status
-        failed = false
+        failureMessage = nil
     }
 
     func openSettings() {
@@ -114,17 +118,28 @@ final class LoginModel {
     func apply(_ enabled: Bool) async {
         guard !busy else { return }
         let actual = service.status
-        guard actual != .unavailable, enabled ? actual == .disabled : actual != .disabled else {
-            reload()
+        // A missing service does not establish that login is off. Only the
+        // explicit enable action may ask macOS to register it.
+        switch (actual, enabled) {
+        case (.disabled, true), (.notFound, true), (.pending, false), (.enabled, false):
+            break
+        default:
+            status = actual
+            failureMessage = nil
             return
         }
         busy = true
-        failed = false
+        defer { busy = false }
+        failureMessage = nil
         // The request may fail after the system has already reached the requested state.
         // Conversely, a successful return alone does not confirm a change.
-        try? await service.setEnabled(enabled)
+        var errorCode: Int?
+        do { try await service.setEnabled(enabled) }
+        catch { errorCode = (error as NSError).code }
         status = service.status
-        failed = enabled ? (status != .enabled && status != .pending) : status != .disabled
-        busy = false
+        let confirmed = enabled ? (status == .enabled || status == .pending) : status == .disabled
+        if !confirmed {
+            failureMessage = errorCode.map { "更改失败（错误 \($0)）" } ?? "系统尚未确认更改"
+        }
     }
 }

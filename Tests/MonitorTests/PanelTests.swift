@@ -137,18 +137,46 @@ import Testing
         let toggles = document.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSSwitch }
         #expect(toggles.count == 1 + store.volumes.count)
         let login = try #require(toggles.first)
-        for status in [LoginStatus.enabled, .pending, .unavailable, .disabled] {
+        for status in [LoginStatus.notFound, .enabled, .pending, .unavailable, .disabled] {
             service.status = status
             store.login.reload()
             try await Task.sleep(for: .milliseconds(10))
-            #expect(login.isHidden == (status == .pending))
+            #expect(login.isHidden == (status == .pending || status == .notFound))
             #expect((login.state == .on) == (status == .enabled))
-            #expect(login.isEnabled == (status != .unavailable))
+            #expect(login.isEnabled == (status != .unavailable && status != .notFound))
             #expect(service.status == status)
         }
         withExtendedLifetime(controller) {}
     }
     #expect(prior == nil)
+}
+
+@MainActor @Test func missingLoginItemOffersManualRegistration() async throws {
+    let service = MockLoginService()
+    service.status = .notFound
+    let store = MonitorStore(preview: true, loginService: service)
+    store.login.reload()
+    let controller = SettingsController(store: store)
+    defer { withExtendedLifetime(controller) {} }
+    let scroll = try #require(controller.view.subviews.first as? NSScrollView)
+    let document = try #require(scroll.documentView)
+    let general = try #require(document.subviews.first { $0.subviews.contains { $0 is NSSwitch } })
+    let login = try #require(general.subviews.compactMap { $0 as? NSSwitch }.first)
+    func buttons() -> [NSButton] {
+        general.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSButton }
+            .filter { !($0 is NSPopUpButton) }
+    }
+    #expect(login.isHidden && !login.isEnabled)
+    #expect(service.status == .notFound)
+    #expect(buttons().map(\.title) == ["尝试开启", "打开登录项设置…", "重新读取"])
+    let enable = try #require(buttons().first)
+    enable.performClick(nil)
+    for _ in 0..<50 {
+        if buttons().contains(where: { $0.title == "取消注册" }) { break }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(store.login.status == .pending && !store.login.failed)
+    #expect(buttons().map(\.title) == ["取消注册", "打开登录项设置…"])
 }
 
 @Test func plotKeepsGapsAndIsolatedPoints() {

@@ -1,7 +1,50 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import Testing
 @testable import Monitor
+
+@Test func loginSystemStatusMapping() {
+    #expect(LoginStatus(.notRegistered) == .disabled)
+    #expect(LoginStatus(.notFound) == .notFound)
+    #expect(LoginStatus(.enabled) == .enabled)
+    #expect(LoginStatus(.requiresApproval) == .pending)
+}
+
+@MainActor @Test func missingLoginItemNeedsExplicitRequestAndConfirmation() async {
+    final class Service: LoginService {
+        var status = LoginStatus.notFound
+        var next = LoginStatus.notFound
+        var changes: [Bool] = []
+        var fail = false
+        func setEnabled(_ enabled: Bool) async throws {
+            changes.append(enabled)
+            status = next
+            if fail { throw NSError(domain: "TestLogin", code: 42) }
+        }
+        func openSettings() {}
+    }
+    let service = Service()
+    let model = LoginModel(service)
+    model.reload()
+    model.openSettings()
+    await model.apply(false)
+    #expect(service.changes.isEmpty)
+    #expect(model.status == .notFound)
+    await model.apply(true)
+    #expect(model.status == .notFound && model.failed && !model.busy)
+    service.fail = true
+    await model.apply(true)
+    #expect(model.failureMessage?.contains("42") == true)
+    service.next = .enabled
+    await model.apply(true)
+    #expect(model.status == .enabled && !model.failed)
+    await model.apply(true)
+    #expect(service.changes == [true, true, true])
+    service.status = .disabled
+    model.reload()
+    #expect(model.status == .disabled && service.changes.count == 3)
+}
 
 @MainActor @Test func loginStateTransitions() async {
     let mock = MockLoginService()
@@ -73,7 +116,7 @@ import Testing
     store.start()
     store.login.reload()
     #expect(store.login.status == .enabled)
-    for status in [LoginStatus.pending, .disabled, .unavailable] {
+    for status in [LoginStatus.pending, .disabled, .notFound, .unavailable] {
         service.status = status
         store.login.reload()
         #expect(store.login.status == status)
