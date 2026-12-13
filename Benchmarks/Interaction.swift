@@ -21,11 +21,13 @@ private enum Interaction {
             if !app.panel.isShown { app.showPanel(); try await settle() }
             guard app.panel.isShown, app.panelHost != nil else { throw CocoaError(.userCancelled) }
         }
-        app.toggle()
+        guard let icon = app.statusItem.button else { throw CocoaError(.userCancelled) }
+        icon.performClick(nil)
         try await settle()
         try record("open", app.panel.isShown && app.panelHost != nil)
         try await ensureOpen()
-        app.toggle()
+        try checkNavigation(app, record: record)
+        icon.performClick(nil)
         try await Task.sleep(for: .milliseconds(60))
         app.toggle()
         try await settle()
@@ -35,18 +37,26 @@ private enum Interaction {
         try await settle()
         try record("immediate_launch_failure", app.panel.isShown && app.store.activityFailure)
         try await ensureOpen()
-        app.showSettings()
+        try checkSettingsKey(app)
         try await settle()
+        try record("space_opens_settings", !app.panel.isShown && app.settingsWindow?.isVisible == true)
+        if app.settingsWindow == nil { app.showSettings(); try await settle() }
         let first = app.settingsWindow
         try record("settings", !app.panel.isShown && first?.isVisible == true)
+        try record("settings_key", first?.isKeyWindow == true)
+        try record("settings_size", first?.contentView?.bounds.size == NSSize(width: 460, height: 370))
         first?.miniaturize(nil)
         try await settle()
         try record("minimized", first?.isMiniaturized == true)
         app.showSettings()
         try await settle()
         try record("restore_same_settings", first === app.settingsWindow && first?.isMiniaturized == false && first?.isVisible == true)
-        first?.close()
+        if let first {
+            try key(first, 13, "w", modifiers: .command)
+        }
         try await settle()
+        try record("command_w", app.settingsWindow == nil)
+        if app.settingsWindow != nil { first?.close(); try await settle() }
         try record("close_settings", app.settingsWindow == nil)
         app.toggle()
         try await settle()
@@ -75,5 +85,45 @@ private enum Interaction {
         try record("history", !initial.isEmpty && app.store.history.points.map(\.time) == initial)
         log += "# complete\n"
         try log.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    // Send only to the test app's own AppKit window. No global event posting.
+    private static func key(_ window: NSWindow, _ code: UInt16, _ text: String,
+                            modifiers: NSEvent.ModifierFlags = []) throws {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: text,
+            charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+        else { throw CocoaError(.userCancelled) }
+        NSApp.sendEvent(event)
+    }
+
+    private static func checkNavigation(_ app: AppDelegate, record: (String, Bool) throws -> Void) throws {
+        guard let host = app.panelHost, let window = host.view.window else { throw CocoaError(.userCancelled) }
+        let buttons = host.view.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSButton }
+        guard buttons.count == 3 else { throw CocoaError(.userCancelled) }
+        try record("can_focus", buttons.allSatisfy { $0.canBecomeKeyView })
+        try record("key_order", buttons[0].title == "打开活动监视器" &&
+            buttons[1].accessibilityLabel() == "设置" && buttons[2].accessibilityLabel() == "更多" &&
+            buttons[0].nextValidKeyView === buttons[1] && buttons[1].nextValidKeyView === buttons[2])
+        try record("active", NSApp.isActive)
+        try record("key_window", window.isKeyWindow)
+        window.makeFirstResponder(nil)
+        for (index, name) in ["tab_activity", "tab_settings", "tab_more", "tab_wrap"].enumerated() {
+            try key(window, 48, "\t")
+            try record(name, window.firstResponder === buttons[index % 3])
+        }
+        try key(window, 48, "\u{19}", modifiers: .shift)
+        try record("backtab_more", window.firstResponder === buttons[2])
+    }
+
+    private static func checkSettingsKey(_ app: AppDelegate) throws {
+        guard let host = app.panelHost, let window = host.view.window else { throw CocoaError(.userCancelled) }
+        window.makeFirstResponder(nil)
+        try key(window, 48, "\t")
+        try key(window, 48, "\t")
+        if let button = window.firstResponder as? NSButton, button.toolTip == "设置" {
+            try key(window, 49, " ")
+        }
     }
 }

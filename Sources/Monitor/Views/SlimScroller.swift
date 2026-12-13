@@ -59,6 +59,7 @@ extension NSView {
         let width: CGFloat = size > 18 ? 31 : 21
         icon.frame = NSRect(x: x, y: centerY - 12, width: width, height: 24)
         icon.setAccessibilityElement(false)
+        icon.cell?.setAccessibilityElement(false)
         addSubview(icon)
     }
 }

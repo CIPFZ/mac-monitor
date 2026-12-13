@@ -162,8 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
         )
         let screen = button.window?.screen ?? NSScreen.main
-        let available = (screen?.visibleFrame.height ?? 720) - 50
-        let host = PanelController(store: store, actions: actions, maxHeight: min(610, max(180, available)))
+        let host = PanelController(store: store, actions: actions,
+                                   maxHeight: PanelLayout.heightLimit(visibleHeight: screen?.visibleFrame.height))
         panel.contentViewController = host
         resizePanel()
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -224,12 +224,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         store.login.reload()
         if settingsWindow == nil {
             let controller = SettingsController(store: store)
-            let window = NSWindow(contentViewController: controller)
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            // A menu-bar app can lose activation when its popover closes.
+            // Let the settings panel take keyboard focus independently.
+            let window = NSPanel(
+                contentRect: NSRect(x: 0, y: 0, width: 460, height: 370),
+                styleMask: [.titled, .closable, .miniaturizable, .nonactivatingPanel],
+                backing: .buffered, defer: false
+            )
+            window.hidesOnDeactivate = false
+            window.contentViewController = controller
             window.title = "监视器设置"
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.setContentSize(NSSize(width: 460, height: 370))
             if let origin = settingsOrigin,
                NSScreen.screens.contains(where: { $0.visibleFrame.contains(NSRect(origin: origin, size: window.frame.size)) }) {
                 window.setFrameOrigin(origin)
@@ -242,6 +248,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        // Returning from System Settings need not activate an accessory app.
+        if !NSApp.isActive, let window = notification.object as? NSWindow, window === settingsWindow {
+            store.login.reload()
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

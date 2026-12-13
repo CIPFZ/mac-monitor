@@ -279,6 +279,8 @@ import Testing
     #expect(disks.subviews.last === toggle)
     #expect(scroll.contentView.bounds.minY == offset)
     let amount = try #require(storage.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "1.0 GB 可用" })
+    #expect(amount.accessibilityLabel() == "workspace")
+    #expect(amount.accessibilityValue() as? String == "1.0 GB 可用")
     #expect(name.frame.maxX < amount.frame.minX)
 }
 
@@ -355,4 +357,66 @@ import Testing
     #expect(document.superview === controller.view)
     #expect(document.frame.origin == .zero)
     #expect(controller.panelFittingSize.height == 419)
+}
+
+@MainActor @Test func footerKeyboardLoopSkipsUnavailableActions() throws {
+    for height: CGFloat in [270, 610] {
+        let host = panel(MonitorStore(preview: true), height: height)
+        let footer = try #require(host.view.subviews.last)
+        let buttons = footer.subviews.compactMap { $0 as? NSButton }
+        let activity = try #require(buttons.first { $0.title == "打开活动监视器" })
+        let gear = try #require(buttons.first { $0.accessibilityLabel() == "设置" })
+        let more = try #require(buttons.first { $0.accessibilityLabel() == "更多" })
+        #expect(buttons.allSatisfy { $0.canBecomeKeyView })
+        #expect(activity.nextValidKeyView === gear)
+        #expect(gear.nextValidKeyView === more)
+        #expect(more.nextValidKeyView === activity)
+        #expect(activity.previousValidKeyView === more)
+        gear.isEnabled = false
+        #expect(activity.nextValidKeyView === more)
+        gear.isEnabled = true
+        footer.isHidden = true
+        #expect(buttons.allSatisfy { !$0.canBecomeKeyView })
+    }
+}
+
+@MainActor @Test func accessibleReadingsPairNamesAndValues() throws {
+    let store = MonitorStore(preview: true)
+    let host = panel(store)
+    func fields(_ view: NSView) -> [NSTextField] {
+        if let field = view as? NSTextField { return [field] }
+        return view.subviews.flatMap { fields($0) }
+    }
+    let all = fields(host.view)
+    let items = all.filter { $0.isAccessibilityElement() }
+    for (label, value) in [("CPU 当前使用率，最近 60 秒趋势", "12%"),
+                           ("估算已用内存与物理内存总量", Display.memory(store.memory)),
+                           ("Macintosh HD", "146 GB 可用"), ("workspace", "496 GB 可用")] {
+        let matches = items.filter { $0.accessibilityLabel() == label }
+        #expect(matches.count == 1)
+        let reading = try #require(matches.first)
+        #expect(reading.accessibilityRole() == .staticText)
+        #expect(reading.accessibilityValue() as? String == value)
+    }
+    for text in ["CPU", "最近 60 秒", "内存", "Macintosh HD", "workspace"] {
+        let title = try #require(all.first { $0.stringValue == text })
+        #expect(!title.isAccessibilityElement())
+        #expect(title.cell?.isAccessibilityElement() == false)
+    }
+}
+
+@MainActor @Test func reopeningWithDifferentVisibleHeightsKeepsHistory() throws {
+    let store = MonitorStore(preview: true)
+    let initial = store.history.points.map(\.time)
+    #expect(!initial.isEmpty)
+    let heights: [CGFloat?] = [900, 469, 468.5, 230, 180, nil, 900]
+    let expected: [CGFloat] = [419, 419, 418.5, 180, 180, 419, 419]
+    for (height, target) in zip(heights, expected) {
+        let host = panel(store, height: PanelLayout.heightLimit(visibleHeight: height))
+        let footer = try #require(host.view.subviews.last)
+        #expect(host.panelFittingSize.height == target)
+        #expect(footer.frame.maxY == target)
+        #expect((host.view.subviews.first is NSScrollView) == (target < 419))
+        #expect(store.history.points.map(\.time) == initial)
+    }
 }

@@ -102,3 +102,23 @@ import Testing
     }
     _ = try #require(try InstanceLock(at: path))
 }
+
+@MainActor @Test func remountDistinguishesIdentityFromNameAndPath() {
+    let store = MonitorStore(preview: true)
+    func disk(_ id: String, _ name: String) -> Volume {
+        Volume(id: id, path: "/Volumes/" + name, name: name, capacity: 100, available: 20)
+    }
+    let original = disk("uuid:one", "Backup")
+    let temporary = disk("mount:two", "Portable")
+    store.acceptVolumes([original, temporary])
+    store.preferences.show(original, false)
+    store.preferences.show(temporary, false)
+    store.acceptVolumes(nil)
+    #expect(store.visibleVolumes.isEmpty)
+    store.acceptVolumes([])
+    let renamed = disk(original.id, "Renamed")
+    let replacement = disk("uuid:three", original.name)
+    store.acceptVolumes([renamed, replacement, temporary])
+    #expect(store.visibleVolumes == [replacement, temporary])
+    #expect(!store.preferences.shows(renamed))
+}

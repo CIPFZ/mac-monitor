@@ -56,6 +56,11 @@ struct PanelActions {
 
 struct PanelLayout: Equatable {
     static let width: CGFloat = 320
+
+    static func heightLimit(visibleHeight: CGFloat?) -> CGFloat {
+        min(610, max(180, (visibleHeight ?? 720) - 50))
+    }
+
     let bodyHeight: CGFloat
     let footerHeight: CGFloat
     let size: NSSize
@@ -70,6 +75,20 @@ struct PanelLayout: Equatable {
     }
 }
 
+private extension NSTextField {
+    // AppKit exposes the text cell separately when the field itself is ignored.
+    func hideDuplicateTitle() {
+        setAccessibilityElement(false)
+        cell?.setAccessibilityElement(false)
+    }
+
+    func describeReading(_ label: String) {
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(label)
+        setAccessibilityElement(true)
+    }
+}
+
 private final class MetricsView: TopDownView {
     let plot = HistoryPlot()
     let meter = Meter()
@@ -80,18 +99,22 @@ private final class MetricsView: TopDownView {
         let body = TopDownView(frame: NSRect(x: 0, y: 0, width: 286, height: 189))
         body.symbol("cpu", x: 0, centerY: 22)
         body.label("CPU", NSRect(x: 28, y: 12, width: 38, height: 20), weight: .medium)
+            .hideDuplicateTitle()
         body.label("最近 60 秒", NSRect(x: 66, y: 12, width: 100, height: 20), size: 12, secondary: true)
+            .hideDuplicateTitle()
         usage = body.label("—", NSRect(x: 205, y: 12, width: 83, height: 20),
                            size: 16, weight: .semibold, trailing: true)
-        usage.setAccessibilityLabel("CPU 当前使用率，最近 60 秒趋势")
+        usage.describeReading("CPU 当前使用率，最近 60 秒趋势")
         plot.frame = NSRect(x: 0, y: 38, width: 286, height: 52)
         plot.setAccessibilityElement(false)
         body.addSubview(plot)
         body.divider(y: 102)
         body.symbol("memorychip", x: 0, centerY: 125)
         body.label("内存", NSRect(x: 28, y: 115, width: 55, height: 20), weight: .medium)
+            .hideDuplicateTitle()
         memory = body.label("—", NSRect(x: 87, y: 115, width: 201, height: 20), weight: .medium, trailing: true)
         memory.toolTip = "估算已用内存 / 物理内存"
+        memory.describeReading("估算已用内存与物理内存总量")
         meter.frame = NSRect(x: 0, y: 144, width: 286, height: 6)
         body.addSubview(meter)
         pressureDot.frame = NSRect(x: 0, y: 163, width: 9, height: 9)
@@ -137,6 +160,14 @@ private extension NSView {
         let line = NSBox(frame: NSRect(x: 0, y: y, width: 286, height: 1))
         line.boxType = .separator
         addSubview(line)
+    }
+}
+
+// The panel has no text inputs. Keep its actions in AppKit's key loop even
+// when the system normally skips buttons during keyboard navigation.
+private final class PanelButton: NSButton {
+    override var canBecomeKeyView: Bool {
+        isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder
     }
 }
 
@@ -267,6 +298,9 @@ final class PanelController: NSViewController {
                                        size: 13, trailing: true)
             let name = storage.label(volume.title, NSRect(x: 28, y: y, width: 124, height: 20))
             name.toolTip = "\(volume.name)  \(volume.path)"
+            // Announce the full volume title and the current reading as one item.
+            amount.describeReading(volume.title)
+            name.hideDuplicateTitle()
             let bar = Meter(frame: NSRect(x: 30, y: y + 25, width: 256, height: 6))
             bar.tint = .secondaryLabelColor
             storage.addSubview(bar)
@@ -291,14 +325,14 @@ final class PanelController: NSViewController {
         footer.divider(y: 0)
         errorLabel = footer.label("无法打开活动监视器，请重试", NSRect(x: 0, y: 4, width: 286, height: 18),
                                   size: 11, secondary: true)
-        let activity = NSButton(title: "打开活动监视器", target: self, action: #selector(openActivity))
+        let activity = PanelButton(title: "打开活动监视器", target: self, action: #selector(openActivity))
         activity.isBordered = false
         activity.font = .systemFont(ofSize: 14)
         activity.alignment = .left
         activity.frame = NSRect(x: 0, y: 10, width: 150, height: 29)
         footer.addSubview(activity)
         func button(_ symbol: String, title: String, x: CGFloat, action: Selector) -> NSButton {
-            let button = NSButton(title: title, target: self, action: action)
+            let button = PanelButton(title: title, target: self, action: action)
             button.isBordered = false
             button.frame = NSRect(x: x, y: 10, width: 29, height: 29)
             button.toolTip = title

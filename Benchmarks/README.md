@@ -103,7 +103,7 @@ xcrun swiftc -module-cache-path "$PWD/.build/ModuleCache" Benchmarks/Inspect.swi
 
 运行 `Benchmarks/build.sh --interaction`，从访达打开输出的 MonitorInteraction.app。可以给脚本追加旧版 Sources 目录作对照。测试用独立标识、模拟快照和模拟登录服务。仅在源码副本中让活动监视器查找立即失败，不启动外部应用。测试包会短暂激活、弹出面板、打开和最小化设置，随后自行退出。
 
-在同目录检查 `interaction-<UUID>.csv`，末行应为 `# complete`。当前版本共 13 项，全部应为 true。脚本调用应用自身的操作方法，Esc 事件直接交给键盘处理函数。弹层使用 applicationDefined，避免系统切换焦点干扰。另需手动验收实际菜单栏点击、外部收起和系统键盘焦点。详见 [日常交互验证](../docs/INTERACTION-0.9.0.md)。
+在同目录检查 `interaction-<UUID>.csv`，末行应为 `# complete`。0.9.5 共 26 项，全部应为 true。测试期间保持测试包在前台。若 active 或 key_window 失败，先排除切换应用的干扰。通过菜单栏按钮的 performClick 和应用动作切换面板，向测试包自己的 AppKit 事件分发入口发送 Tab、Shift+Tab、空格和 ⌘W，Esc 直接交给键盘处理函数。弹层固定为 applicationDefined。按键失败后，脚本仍直接打开或关闭设置以继续其他检查。各项结果单独判定。实测范围见 [键盘与辅助功能](../docs/KEYBOARD-0.9.5.md)。
 
 ## 0.9.1 指标对照
 
@@ -197,3 +197,7 @@ done
 ```
 
 Gradient.swift 单独在透明位图测试渐变填充，记录相对于原版的 8 位预乘 RGBA 差值，不包含图表线条、窗口材质或桌面合成。测试两种外观、两种系统色、两个色彩空间和两种缩放，结果依赖当前系统。
+
+## 慢读与睡眠唤醒
+
+运行 `Benchmarks/devices.sh`，可追加另一份 Sources 目录作为对照。脚本在临时副本中替换磁盘读取和 30 秒等待，偏好仅保存在内存中。使用模拟登录服务，按指定次序推进定时循环、释放磁盘读取，直接调用 MonitorStore 的停止与启动。保留真实 CPU 和内存采集，不更改系统电源或磁盘状态。应有 7 条 true 和末行 # complete。任何检查失败返回非零退出码。见[设备验证](../docs/DEVICES-0.9.6.md)。

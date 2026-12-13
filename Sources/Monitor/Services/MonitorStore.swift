@@ -78,7 +78,9 @@ final class MonitorStore {
         schedule()
         diskLoop = Task { [weak self] in
             while !Task.isCancelled {
-                self?.refreshVolumes()
+                // A periodic tick must not invalidate a slow but current read.
+                // Explicit volume changes still supersede the pending result.
+                if self?.diskRefresh == nil { self?.refreshVolumes() }
                 try? await Task.sleep(for: .seconds(30), tolerance: .seconds(2))
             }
         }
